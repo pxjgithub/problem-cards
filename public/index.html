@@ -200,6 +200,17 @@ main{display:flex;flex-direction:column;height:100%;overflow:hidden;background:v
 .seg button:hover{color:var(--ink)}
 .seg button[aria-pressed=true]{background:light-dark(#fff,rgba(255,255,255,.13));color:var(--acc);box-shadow:0 1px 2px rgba(0,0,0,.1),0 0 0 1px var(--line2)}
 .seg.big button{min-width:42px;height:32px;font-size:13px}
+.stars{display:inline-flex;gap:1px}
+.stars button{width:20px;height:22px;font-size:16px;line-height:1;color:light-dark(#d9dade,#3a3d43);transition:color .1s,transform .1s}
+.stars.big button{width:28px;height:30px;font-size:22px}
+.stars button[aria-pressed=true]{color:#f5a524}
+.stars:hover button{color:#f8c25c}
+.stars button:hover~button{color:light-dark(#d9dade,#3a3d43)}
+.stars button:active{transform:scale(.88)}
+.sc .lv{font-style:normal;font-size:11px;color:var(--ink3);white-space:nowrap;min-width:3em;text-align:center}
+.judge .sc{justify-content:flex-start!important;gap:12px!important}.judge .sc>span{width:4.5em;flex:none}.judge .sc .lv{font-size:12px;text-align:left}
+.mini{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;letter-spacing:.02em}
+.list>[aria-selected=true] .stars button:not([aria-pressed=true]){color:light-dark(#c9ccd6,#454a5a)}
 .mini{display:none;color:var(--ink3);font-size:12px;margin-top:2px}
 .note{display:flex;gap:10px;align-items:flex-start;margin-top:12px;padding:10px 14px;border-radius:8px;background:var(--hover);color:var(--ink2);font-size:13px}
 .note svg{margin-top:2px}
@@ -499,8 +510,8 @@ aside{display:none}
 
 <script>
 {
-const V={fix:['待还原','必填项还没填齐的问题卡，补齐后进入排序'],rank:['排序','四项各打 1–3 分，按总分排出先做哪个'],rev:['回看','上线满两周，对照验证标准看差距是否抹平'],done:['已结束','已解决和已放弃的问题']};
-const DIMS=[['pain','痛感',['1','2','3']],['people','人数',['1','2','3']],['biz','业务关联',['1','2','3']],['cost','成本',['高','中','低']]];
+const V={fix:['待还原','必填项还没填齐的问题卡，补齐后进入排序'],rank:['排序','四项各评 1–3 星，星越多越值得做，按总分排出先做哪个'],rev:['回看','上线满两周，对照验证标准看差距是否抹平'],done:['已结束','已解决和已放弃的问题']};
+const DIMS=[['pain','痛感',['轻微','明显','严重']],['people','人数',['少数人','部分人','大多数']],['biz','业务关联',['间接','相关','直接']],['cost','投入',['投入大','适中','投入小']]];
 const F={
  goalType:{n:'目标类型',ask:'选一下：这是用户想达成的，还是公司想达成的'},
  who:{n:'谁',ph:'谁，如 出差员工',ask:'问提需求的人：具体是哪类人遇到这件事'},
@@ -699,10 +710,10 @@ function itemFix(c){
 function stageOk(c){const miss=missing(c);return STAGES.map(([,,fs])=>fs.every(f=>!miss.includes(f)))}
 function fixMeta(c){if(c._busy)return `<span class="tag a"><span class="spin"></span>AI 还原中</span>`;const n=missing(c).length,k=infKeys(c).length;return `<span class="steps sm">${stageOk(c).map(on=>`<i class="${on?'on':''}"></i>`).join('')}</span><span class="lbl${n?' w':' a'}">${n?`还差 ${n} 项`:k?`${k} 项待确认`:'已齐，待提交'}</span>`}
 function missTags(c){const miss=missing(c),n=infKeys(c).length;if(!miss.length)return '<span class="tag a">已齐，可排序</span>'+(n?`<span class="tag">${n} 项推断</span>`:'');return miss.slice(0,2).map(f=>`<span class="tag w">缺${fname(f)}</span>`).join('')+(miss.length>2?`<span class="tag w">+${miss.length-2}</span>`:'')}
-function segs(c,cls){return DIMS.map(([d,l,labs])=>`<div class="sc"><span>${l}</span><div class="seg${cls||''}" role="group" aria-label="${l}">${labs.map((lab,k)=>`<button type="button" data-score="${d}" data-v="${k+1}" aria-pressed="${c[d]===k+1}" aria-label="${l} ${lab}">${lab}</button>`).join('')}</div></div>`).join('')}
+function segs(c,cls){return DIMS.map(([d,l,labs])=>`<div class="sc" data-d="${d}"><span>${l}</span><div class="stars${cls?' big':''}" role="group" aria-label="${l}">${[1,2,3].map(k=>`<button type="button" data-score="${d}" data-v="${k}" aria-pressed="${(c[d]||0)>=k}" title="${k} 星：${labs[k-1]}" aria-label="${l} ${k} 星，${labs[k-1]}">★</button>`).join('')}</div><em class="lv">${c[d]?labs[c[d]-1]:'未评'}</em></div>`).join('')}
 function itemRank(c,i){
   const t=total(c);
-  return `<div class="rk" role="button" tabindex="0" data-id="${esc(c.id)}" aria-selected="${sel===c.id}"><span class="n num${t&&i===0?' top':''}">${t?i+1:'–'}</span><div><div class="t">${esc(c.title)}${c.example?' <span class="tag">示例</span>':''}${infKeys(c).length?` <span class="tag">${infKeys(c).length} 项推断</span>`:''}</div><div class="s">${c.goalType?GT[c.goalType]+' · ':''}${esc(goalText(c))}</div><div class="mini num">${t?DIMS.map(([d,l])=>l+' '+c[d]).join(' · '):'未打分，点开打分'}</div></div><div class="scs">${segs(c)}</div><div class="tot num${t?'':' no'}">${t?`${t}<small> /12</small>`:'未打分'}</div></div>`;
+  return `<div class="rk" role="button" tabindex="0" data-id="${esc(c.id)}" aria-selected="${sel===c.id}"><span class="n num${t&&i===0?' top':''}">${t?i+1:'–'}</span><div><div class="t">${esc(c.title)}${c.example?' <span class="tag">示例</span>':''}${infKeys(c).length?` <span class="tag">${infKeys(c).length} 项推断</span>`:''}</div><div class="s">${c.goalType?GT[c.goalType]+' · ':''}${esc(goalText(c))}</div><div class="mini num">${t?DIMS.map(([d,l])=>l.slice(0,2)+' '+('★'.repeat(c[d]||0)||'–')).join(' · '):'未评星，点开评'}</div></div><div class="scs">${segs(c)}</div><div class="tot num${t?'':' no'}">${t?`${t}<small> /12</small>`:'未评'}</div></div>`;
 }
 function itemRev(c){
   const d=daysSince(c.launchedAt),due=d>=14;
@@ -850,7 +861,8 @@ function refreshDetailMeta(c){
   mirror(c);
   const t=$('#d-total');if(t)t.textContent=total(c)||'–';
   const nc=$('#d-next .cnt');if(nc)nc.textContent=missing(c).length;
-  for(const b of det.querySelectorAll('[data-score]'))b.setAttribute('aria-pressed',c[b.dataset.score]===+b.dataset.v);
+  for(const b of det.querySelectorAll('[data-score]'))b.setAttribute('aria-pressed',(c[b.dataset.score]||0)>=+b.dataset.v);
+  for(const sc of det.querySelectorAll('.sc[data-d]')){const D=DIMS.find(x=>x[0]===sc.dataset.d),v=c[sc.dataset.d];sc.querySelector('.lv').textContent=v?D[2][v-1]:'未评'}
   const j=det.querySelector('.judge');
   if(j&&!c._busy&&j.classList.contains('off')===complete(c)){renderDetail(true);return}
 }
