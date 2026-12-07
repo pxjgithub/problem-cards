@@ -332,9 +332,13 @@ body.resizing{cursor:col-resize;user-select:none}
 .fill.load{background:linear-gradient(90deg,var(--hover) 0%,var(--line) 50%,var(--hover) 100%);background-size:200% 100%;animation:sh 1.2s linear infinite}
 .fill.load:empty::before{color:transparent}
 .fill[contenteditable=false]{cursor:default}
-.fill.inf{background:transparent;border:1px dashed color-mix(in srgb,var(--acc) 60%,transparent);padding:1px 7px}
-.fill.inf:focus{border-style:solid}
-.prop.inf>label::after{content:"推断";font-size:10.5px;font-weight:500;color:var(--acc);background:var(--acc-bg);border-radius:4px;padding:1px 5px;margin-left:2px}
+.fill.inf{box-shadow:inset 0 -1.5px 0 color-mix(in srgb,var(--acc) 45%,transparent)}
+.tok.soft,.calc.soft{color:var(--ink3)!important;font-weight:400}
+.fill.tbd{color:var(--warn);background:var(--warn-bg)}
+.tbdb{margin:0 2px 0 4px;font-size:11.5px;color:var(--ink3);border:1px dashed var(--line2);border-radius:5px;padding:0 6px;line-height:20px;vertical-align:1px}
+.tbdb:hover{color:var(--ink);border-style:solid}
+.fill:not(:empty)+.tbdb{display:none}
+.prop.inf>label::after{content:"AI";font-size:10px;font-weight:500;color:var(--ink3);background:var(--hover);border-radius:4px;padding:1px 5px;margin-left:2px}
 .infp{border:1px solid color-mix(in srgb,var(--acc) 25%,var(--line));background:var(--acc-bg);border-radius:10px;padding:10px 12px;margin-bottom:12px}
 .infp h4{margin:0 0 6px;font-size:12px;font-weight:600;color:var(--acc);display:flex;align-items:center;gap:6px}
 .infp h4 .btn{margin-left:auto;height:26px;color:var(--acc)}
@@ -510,7 +514,7 @@ aside{display:none}
 
 <script>
 {
-const V={fix:['待还原','必填项还没填齐的问题卡，补齐后进入排序'],rank:['排序','四项各评 1–3 星，星越多越值得做，按总分排出先做哪个'],rev:['回看','上线满两周，对照验证标准看差距是否抹平'],done:['已结束','已解决和已放弃的问题']};
+const V={fix:['待还原','草稿：写清目标和阻碍，就能提交到排序'],rank:['排序','四项各评 1–3 星，星越多越值得做，按总分排出先做哪个'],rev:['回看','上线满两周，对照验证标准看差距是否抹平'],done:['已结束','已解决和已放弃的问题']};
 const DIMS=[['pain','痛感',['轻微','明显','严重']],['people','人数',['少数人','部分人','大多数']],['biz','业务关联',['间接','相关','直接']],['cost','投入',['投入大','适中','投入小']]];
 const F={
  goalType:{n:'目标类型',ask:'选一下：这是用户想达成的，还是公司想达成的'},
@@ -531,7 +535,9 @@ const F={
  period:{n:'观察期',ph:'一个月',opt:1}
 };
 const TOLL=['时间','金钱','返工','流失','情绪'],SRC=['原话','数据','观察','访谈'];
-const REQ=['goalType','who','want','metric','now','target','tollTypes','loss','cause','evidence'];
+const REQ=['who','want','cause'];
+const DEEP=['metric','now','target','loss','evidence'];
+const TBDF=['now','target','loss','evidence'];
 const STAGES=[['目标','要去哪',['goalType','who','want','metric','target']],['现状','现在在哪',['now']],['差距','痛点：差多少，代价多大',['now','target','tollTypes','loss']],['问题','阻碍：为什么到不了',['cause','evidence']],['验证','怎样算解决',['metric','now','target']]];
 const GT={user:'用户目标',biz:'业务目标'};
 const $=s=>document.querySelector(s);
@@ -545,11 +551,15 @@ const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
 const lack=v=>!String(v||'').trim()||/^待补/.test(String(v).trim());
 const lackF=(c,f)=>f==='tollTypes'?!(c.tollTypes&&c.tollTypes.length):lack(c[f]);
 const missing=c=>REQ.filter(f=>lackF(c,f));
+const isTbd=v=>String(v||'').trim()==='待查';
+const deepGaps=c=>DEEP.filter(f=>lackF(c,f)||isTbd(c[f]));
+const stageFull=c=>STAGES.map(([,,fs])=>fs.every(f=>!lackF(c,f)&&!isTbd(c[f])));
+const rankPos=c=>c.status==='open'&&!c.draft&&total(c)?lists().rank.findIndex(x=>x.id===c.id):-1;
 const goalText=c=>[c.who,c.scene&&('在'+c.scene),c.want&&('想'+c.want)].filter(Boolean).join('，');
 const gapText=c=>c.metric||c.now||c.target?`${c.metric||'指标'}：现在 ${c.now||'?'}，目标 ${c.target||'?'}`:'';
 const tollText=c=>[(c.tollTypes||[]).join('、'),[c.freq,c.loss&&('每次'+c.loss)].filter(Boolean).join('，')].filter(Boolean).join('：');
 const numU=v=>{const m=String(v||'').match(/(-?\d+(?:\.\d+)?)\s*(%|[^\d\s，,。、；;以内上下左右约]{0,4})/);return m?{n:parseFloat(m[1]),u:m[2]}:null};
-const gapCalc=c=>{if(lack(c.now)||lack(c.target))return '';const a=numU(c.now),b=numU(c.target);if(a&&b&&(a.u===b.u||!a.u||!b.u)){const d=Math.abs(a.n-b.n);const u=a.u||b.u;if(u==='%')return `差 ${+d.toFixed(2)} 个百分点`;return `差 ${+d.toFixed(2)}${u?' '+u:''}`+(a.n?`（约 ${Math.round(d/Math.abs(a.n)*100)}%）`:'')}return `从 ${c.now} 到 ${c.target}`};
+const gapCalc=c=>{if(lack(c.now)||lack(c.target)||isTbd(c.now)||isTbd(c.target))return '';const a=numU(c.now),b=numU(c.target);if(a&&b&&(a.u===b.u||!a.u||!b.u)){const d=Math.abs(a.n-b.n);const u=a.u||b.u;if(u==='%')return `差 ${+d.toFixed(2)} 个百分点`;return `差 ${+d.toFixed(2)}${u?' '+u:''}`+(a.n?`（约 ${Math.round(d/Math.abs(a.n)*100)}%）`:'')}return `从 ${c.now} 到 ${c.target}`};
 const verifyText=c=>`上线后${c.period||'一个月'}内，${c.metric||'指标'}从 ${c.now||'?'} 变为 ${c.target||'?'}`;
 const complete=c=>!missing(c).length;
 const scored=c=>!!(c.pain&&c.people&&c.biz&&c.cost);
@@ -624,11 +634,16 @@ function prompt(raw){return `你是资深产品经理，帮我把用户原话拆
 - evidence：证明这个原因存在的依据。原话有就引用并加引号；没有就写最可能找到的证据（如 某数据显示…），并放进 inferred
 - evidenceSource："原话"、"数据"、"观察"、"访谈" 之一，没有证据就留空
 - detour：一定要搬开这个阻碍吗？写一条可能绕开它的路，可留空
+- pain：痛感，看差距和代价，1 轻微 / 2 明显 / 3 严重
+- people：受影响人数，1 少数人 / 2 部分人 / 3 大多数
+- biz：业务关联，1 间接 / 2 相关 / 3 直接（业务目标给 3）
+- cost：投入，解决它大概要花多少力气，1 投入大 / 2 适中 / 3 投入小（有简单的绕开办法倾向 3）
+- scoreWhy：对象，键是 pain/people/biz/cost，值是打这个分的理由，每条不超过 16 字，引用原话里的事实
 - inferred：对象，键是推断出来的字段名，值是推断依据和核实方法
 - todo：对象，键是仍然留空的必填字段名，值是下一步
 
 只输出一个 JSON 对象，按这个顺序，不要任何其他文字：
-{"title":"","goalType":"","who":"","scene":"","want":"","metric":"","target":"","now":"","howNow":"","tollTypes":[],"freq":"","loss":"","cause":"","effect":"","evidence":"","evidenceSource":"","detour":"","inferred":{},"todo":{}}
+{"title":"","goalType":"","who":"","scene":"","want":"","metric":"","target":"","now":"","howNow":"","tollTypes":[],"freq":"","loss":"","cause":"","effect":"","evidence":"","evidenceSource":"","detour":"","pain":0,"people":0,"biz":0,"cost":0,"scoreWhy":{},"inferred":{},"todo":{}}
 
 【用户原话】
 ${raw}`}
@@ -654,6 +669,7 @@ async function restore(c){
     if(!SRC.includes(c.evidenceSource))c.evidenceSource='';
     c.inf={};if(j.inferred&&typeof j.inferred==='object')for(const k of Object.keys(j.inferred))if(F[k]&&typeof j.inferred[k]==='string'&&!lackF(c,k))c.inf[k]=j.inferred[k].slice(0,80);
     c.todo={};if(j.todo&&typeof j.todo==='object')for(const k of REQ)if(typeof j.todo[k]==='string'&&lackF(c,k))c.todo[k]=j.todo[k].slice(0,60);
+    c.sw={};for(const [d] of DIMS){const v=Math.round(+j[d]);if(v>=1&&v<=3){c[d]=v;if(j.scoreWhy&&typeof j.scoreWhy[d]==='string')c.sw[d]=j.scoreWhy[d].trim().slice(0,30)}}
     c.scene=c.scene.replace(/^在/,'');c.want=c.want.replace(/^想/,'');c.loss=c.loss.replace(/^每次/,'');c.v=6;
     ok=true;
   }catch(e){
@@ -707,13 +723,13 @@ function itemFix(c){
   const m=fixMeta(c);
   return `<button class="it" type="button" data-id="${esc(c.id)}" aria-selected="${sel===c.id}"><span class="t"><span>${esc(c.title||(c._busy?'正在还原…':'未命名问题'))}</span>${c.example?'<span class="tag">示例</span>':''}${c.unsolved?'<span class="tag w">上线未解决</span>':''}</span><span class="s">${esc(goalText(c)||c.raw||'')}</span><span class="m">${m}</span></button>`;
 }
-function stageOk(c){const miss=missing(c);return STAGES.map(([,,fs])=>fs.every(f=>!miss.includes(f)))}
-function fixMeta(c){if(c._busy)return `<span class="tag a"><span class="spin"></span>AI 还原中</span>`;const n=missing(c).length,k=infKeys(c).length;return `<span class="steps sm">${stageOk(c).map(on=>`<i class="${on?'on':''}"></i>`).join('')}</span><span class="lbl${n?' w':' a'}">${n?`还差 ${n} 项`:k?`${k} 项待确认`:'已齐，待提交'}</span>`}
-function missTags(c){const miss=missing(c),n=infKeys(c).length;if(!miss.length)return '<span class="tag a">已齐，可排序</span>'+(n?`<span class="tag">${n} 项推断</span>`:'');return miss.slice(0,2).map(f=>`<span class="tag w">缺${fname(f)}</span>`).join('')+(miss.length>2?`<span class="tag w">+${miss.length-2}</span>`:'')}
+function stageOk(c){return stageFull(c)}
+function fixMeta(c){if(c._busy)return `<span class="tag a"><span class="spin"></span>AI 还原中</span>`;const n=missing(c).length,k=infKeys(c).length;return `<span class="steps sm">${stageOk(c).map(on=>`<i class="${on?'on':''}"></i>`).join('')}</span><span class="lbl${n?' w':' a'}">${n?`还差 ${n} 项`:'可以提交'}</span>`}
+function missTags(c){const miss=missing(c),n=infKeys(c).length;if(!miss.length)return '<span class="tag a">可以提交</span>';return miss.slice(0,2).map(f=>`<span class="tag w">缺${fname(f)}</span>`).join('')+(miss.length>2?`<span class="tag w">+${miss.length-2}</span>`:'')}
 function segs(c,cls){return DIMS.map(([d,l,labs])=>`<div class="sc" data-d="${d}"><span>${l}</span><div class="stars${cls?' big':''}" role="group" aria-label="${l}">${[1,2,3].map(k=>`<button type="button" data-score="${d}" data-v="${k}" aria-pressed="${(c[d]||0)>=k}" title="${k} 星：${labs[k-1]}" aria-label="${l} ${k} 星，${labs[k-1]}">★</button>`).join('')}</div><em class="lv">${c[d]?labs[c[d]-1]:'未评'}</em></div>`).join('')}
 function itemRank(c,i){
   const t=total(c);
-  return `<div class="rk" role="button" tabindex="0" data-id="${esc(c.id)}" aria-selected="${sel===c.id}"><span class="n num${t&&i===0?' top':''}">${t?i+1:'–'}</span><div><div class="t">${esc(c.title)}${c.example?' <span class="tag">示例</span>':''}${infKeys(c).length?` <span class="tag">${infKeys(c).length} 项推断</span>`:''}</div><div class="s">${c.goalType?GT[c.goalType]+' · ':''}${esc(goalText(c))}</div><div class="mini num">${t?DIMS.map(([d,l])=>l.slice(0,2)+' '+('★'.repeat(c[d]||0)||'–')).join(' · '):'未评星，点开评'}</div></div><div class="scs">${segs(c)}</div><div class="tot num${t?'':' no'}">${t?`${t}<small> /12</small>`:'未评'}</div></div>`;
+  return `<div class="rk" role="button" tabindex="0" data-id="${esc(c.id)}" aria-selected="${sel===c.id}"><span class="n num${t&&i===0?' top':''}">${t?i+1:'–'}</span><div><div class="t">${esc(c.title)}${c.example?' <span class="tag">示例</span>':''}${i<3&&t&&deepGaps(c).length?` <span class="tag w">${deepGaps(c).length} 项待补</span>`:''}</div><div class="s">${c.goalType?GT[c.goalType]+' · ':''}${esc(goalText(c))}</div><div class="mini num">${t?DIMS.map(([d,l])=>l.slice(0,2)+' '+('★'.repeat(c[d]||0)||'–')).join(' · '):'未评星，点开评'}</div></div><div class="scs">${segs(c)}</div><div class="tot num${t?'':' no'}">${t?`${t}<small> /12</small>`:'未评'}</div></div>`;
 }
 function itemRev(c){
   const d=daysSince(c.launchedAt),due=d>=14;
@@ -752,9 +768,10 @@ function render(){
 }
 const CE=(()=>{const d=document.createElement('div');try{d.contentEditable='plaintext-only'}catch(e){}return d.contentEditable==='plaintext-only'?'plaintext-only':'true'})();
 const chipOn=(c,f,v)=>f==='tollTypes'?(c.tollTypes||[]).includes(v):c[f]===v;
-function fill(c,f){const miss=!c._busy&&REQ.includes(f)&&lackF(c,f);const inf=!c._busy&&c.inf&&c.inf[f]&&!miss;return `<span class="fill${miss?' miss':''}${inf?' inf':''}${c._busy&&!c[f]?' load':''}"${inf?` title="AI 推断：${esc(c.inf[f])}"`:''} id="d-${f}" data-f="${f}" role="textbox" aria-label="${esc(F[f].n)}" data-ph="${esc(F[f].ph)}" contenteditable="${c._busy?'false':CE}">${esc(c[f])}</span>`}
-function tok(c,f){return `<span class="tok${lackF(c,f)?' miss':''}" data-mirror="${f}">${esc(c[f]||'待补')}</span>`}
-function mirror(c){for(const t of det.querySelectorAll('[data-mirror]')){const f=t.dataset.mirror;t.textContent=c[f]||'待补';t.classList.toggle('miss',lackF(c,f))}const g=det.querySelector('[data-calc]');if(g){const v=gapCalc(c);g.textContent=v||'填好目标值和现状后自动算出';g.classList.toggle('miss',!v)}}
+function fill(c,f){const miss=!c._busy&&REQ.includes(f)&&lackF(c,f);const inf=!c._busy&&c.inf&&c.inf[f]&&!miss;return `<span class="fill${miss?' miss':''}${inf?' inf':''}${isTbd(c[f])?' tbd':''}${c._busy&&!c[f]?' load':''}"${inf?` title="AI 推断：${esc(c.inf[f])}"`:''} id="d-${f}" data-f="${f}" role="textbox" aria-label="${esc(F[f].n)}" data-ph="${esc(F[f].ph)}" contenteditable="${c._busy?'false':CE}">${esc(c[f])}</span>${TBDF.includes(f)&&!c._busy?`<button type="button" class="tbdb" data-tbd="${f}" title="现在填不出来就先标待查，不影响提交">待查</button>`:''}`}
+const tokCls=(c,f)=>lackF(c,f)||isTbd(c[f])?(REQ.includes(f)?'miss':'soft'):'';
+function tok(c,f){return `<span class="tok ${tokCls(c,f)}" data-mirror="${f}">${esc(c[f]||'待补')}</span>`}
+function mirror(c){for(const t of det.querySelectorAll('[data-mirror]')){const f=t.dataset.mirror;t.textContent=c[f]||'待补';const k=tokCls(c,f);t.classList.toggle('miss',k==='miss');t.classList.toggle('soft',k==='soft')}const g=det.querySelector('[data-calc]');if(g){const v=gapCalc(c);g.textContent=v||'填好目标值和现状后自动算出';g.classList.toggle('soft',!v)}}
 function propRow(c,key,label,icn,inner,hint){const miss=!c._busy&&key&&missing(c).some(f=>key.split(',').includes(f));const inf=!c._busy&&key&&key.split(',').some(f=>(c.inf||{})[f]&&!lackF(c,f));return `<div class="prop${miss?' miss':''}${inf&&!miss?' inf':''}" data-keys="${key}"><label>${ic(icn)}${label}</label><div>${inner}${hint?`<p class="hintl">${hint}</p>`:''}</div></div>`}
 function chips(c,f,list,dis){return `<div class="chips" role="group" aria-label="${esc(F[f]?F[f].n:'证据来源')}">${list.map(v=>`<button type="button" class="chip" data-chip="${f}" data-v="${v}" aria-pressed="${chipOn(c,f,v)}"${dis?' disabled':''}>${v}</button>`).join('')}</div>`}
 function stageHTML(c){
@@ -770,7 +787,7 @@ function stageHTML(c){
     ${propRow(c,'','现在的做法','i-route',`<div class="sent">${fill(c,'howNow')}</div>`,'用户现在怎么应付，变通做法往往就是代价')}
   </div>
   <div class="stage" data-stage="差距"><div class="sh">差距<small>痛点：差多少，代价多大</small></div>
-    ${propRow(c,'','差多少','i-goal',`<div class="sent"><span class="calc${gapCalc(c)?'':' miss'}" data-calc>${esc(gapCalc(c)||'填好目标值和现状后自动算出')}</span></div>`,'由目标值和现状自动算出')}
+    ${propRow(c,'','差多少','i-goal',`<div class="sent"><span class="calc${gapCalc(c)?'':' soft'}" data-calc>${esc(gapCalc(c)||'填好目标值和现状后自动算出')}</span></div>`,'由目标值和现状自动算出')}
     ${propRow(c,'tollTypes,loss','代价','i-block',`${chips(c,'tollTypes',TOLL,b)}<div class="sent">${fill(c,'freq')}，每次 ${fill(c,'loss')}</div>`,'代价越具体，痛感越好判断')}
   </div>
   <div class="stage" data-stage="问题"><div class="sh">问题<small>阻碍：为什么到不了</small></div>
@@ -783,10 +800,11 @@ function stageHTML(c){
     ${propRow(c,'','验证标准','i-ok',`<div class="sent">上线后 ${fill(c,'period')} 内，${tok(c,'metric')} 从 ${tok(c,'now')} 变为 ${tok(c,'target')}</div>`,'根据差距自动生成，只需填观察期')}
   </div>`;
 }
-function infHTML(c){const ks=infKeys(c);if(c._busy||!ks.length)return '';const val=f=>f==='tollTypes'?(c.tollTypes||[]).join('、'):f==='goalType'?GT[c.goalType]||'':c[f];return `<div class="infp"><h4>${ic('i-spark')}AI 推断了 ${ks.length} 项，核实后确认<button class="btn" type="button" data-confirm="*">全部确认</button></h4>${ks.map(f=>`<div class="ir"><b>${esc(F[f].n)}</b><span><span class="v">${esc(val(f))}</span><span class="why">${esc(c.inf[f])}</span></span><button type="button" data-confirm="${f}">确认</button></div>`).join('')}</div>`}
+function infHTML(c){return '';const ks=infKeys(c);const val=f=>f==='tollTypes'?(c.tollTypes||[]).join('、'):f==='goalType'?GT[c.goalType]||'':c[f];return `<div class="infp"><h4>${ic('i-spark')}AI 推断了 ${ks.length} 项，核实后确认<button class="btn" type="button" data-confirm="*">全部确认</button></h4>${ks.map(f=>`<div class="ir"><b>${esc(F[f].n)}</b><span><span class="v">${esc(val(f))}</span><span class="why">${esc(c.inf[f])}</span></span><button type="button" data-confirm="${f}">确认</button></div>`).join('')}</div>`}
 function todoHTML(c){
   const miss=missing(c);if(c._busy)return '';
-  if(!miss.length)return '';
+  if(!miss.length){const rp=rankPos(c),g=deepGaps(c);if(rp<0||rp>2||!g.length)return '';
+    return `<div class="todo" id="d-todo"><h4>${ic('i-help')}排在第 ${rp+1}，开始做之前把这 ${g.length} 项查一下</h4>${g.map(f=>`<button type="button" data-focus="${f}"><b>${esc(F[f].n)}</b><span>${esc(isTbd(c[f])?'标了待查：'+todoFor(c,f):todoFor(c,f))}</span></button>`).join('')}</div>`}
   return `<div class="todo" id="d-todo"><h4>${ic('i-help')}还差 ${miss.length} 项，下一步可以这样补</h4>${miss.map(f=>`<button type="button" data-focus="${f}"><b>${esc(F[f].n)}</b><span>${esc(todoFor(c,f))}</span></button>`).join('')}</div>`;
 }
 const wide=()=>matchMedia('(min-width:961px)').matches;
@@ -834,8 +852,8 @@ function renderDetail(force){
     ${stageHTML(c)}
     <div class="sec">判断</div>
     <div class="judge${canJudge?'':' off'}">${segs(c,' big')}<div class="total"><b class="num" id="d-total">${total(c)||'–'}</b><small>总分 / 12</small></div></div>
-    ${canJudge?`<div class="ref"><div><b>痛感看差距</b><span>${esc([gapCalc(c),tollText(c)].filter(Boolean).join('；'))}</span></div>${infKeys(c).length?`<div><b>注意</b><span>这张卡有 ${infKeys(c).length} 项是 AI 推断的，打分前最好先核实</span></div>`:''}<div><b>业务关联</b><span>${c.goalType==='biz'?'这是业务目标，直接关联':'这是用户目标，看它离业务目标有多近'}</span></div></div>`:`<div class="lock">补齐上面的待补项后才能打分。</div>`}
-    ${c.status==='open'&&c.draft&&!c._busy?`<div class="subbar" id="d-sub"${canJudge?'':' hidden'}>${ic('i-ok')}<span><b>必填项已齐</b>${infKeys(c).length?`，还有 ${infKeys(c).length} 项 AI 推断待核实`:''}。提交后进入排序打分。</span><span class="sp"></span><button class="btn p" data-act="torank" type="button">${ic('i-rank')}提交到排序</button></div>`:''}
+    ${canJudge?`<div class="ref"><div><b>痛感看差距</b><span>${esc([gapCalc(c),tollText(c)].filter(Boolean).join('；'))}</span></div>${swText(c)?`<div><b>AI 打分理由</b><span>${esc(swText(c))}</span></div>`:''}<div><b>业务关联</b><span>${c.goalType==='biz'?'这是业务目标，直接关联':'这是用户目标，看它离业务目标有多近'}</span></div></div>`:`<div class="lock">先写清目标（谁想达成什么）和阻碍，再打分。</div>`}
+    ${c.status==='open'&&c.draft&&!c._busy?`<div class="subbar" id="d-sub"${canJudge?'':' hidden'}>${ic('i-ok')}<span><b>目标和阻碍都有了</b>，其他空着或待查都没关系，做之前再补。</span><span class="sp"></span><button class="btn p" data-act="torank" type="button">${ic('i-rank')}提交到排序</button></div>`:''}
     <div class="sec">用户原话</div>
     <div class="quote"><textarea id="d-raw" data-f="raw" rows="1" placeholder="没有原话"${c._busy?' readonly':''}>${esc(c.raw)}</textarea></div>
     </div>
@@ -848,15 +866,16 @@ function renderDetail(force){
 }
 function refreshDetailMeta(c){
   const m=$('#d-meta');if(!m)return;const miss=missing(c);
-  const sf=STAGES.map(([,,fs])=>fs.every(f=>!miss.includes(f)));
+  const sf=stageFull(c);const gp=deepGaps(c).length;
   for(const st of det.querySelectorAll('.stage'))st.classList.toggle('full',sf[STAGES.findIndex(x=>x[0]===st.dataset.stage)]);
-  m.innerHTML=`<span class="steps">${sf.map(on=>`<i class="${on?'on':''}"></i>`).join('')}</span><span class="lbl num">${c._busy?'AI 生成中':!miss.length?'问题卡已齐':`还差 ${miss.length} 项`}${!c._busy&&infKeys(c).length?` · 含 ${infKeys(c).length} 项推断`:''}</span>${c.goalType?`<span class="tag a">${GT[c.goalType]}</span>`:''}${c.example?'<span class="tag">示例</span>':''}${c.unsolved?'<span class="tag w">上线后未解决</span>':''}`;
+  m.innerHTML=`<span class="steps">${sf.map(on=>`<i class="${on?'on':''}"></i>`).join('')}</span><span class="lbl num">${c._busy?'AI 生成中':miss.length?`还差 ${miss.length} 项`:gp?`可排序 · ${gp} 项做之前再补`:'问题卡已齐'}</span>${c.goalType?`<span class="tag a">${GT[c.goalType]}</span>`:''}${c.example?'<span class="tag">示例</span>':''}${c.unsolved?'<span class="tag w">上线后未解决</span>':''}`;
   if(!c._busy){
     for(const p of det.querySelectorAll('.prop[data-keys]')){const ks=p.dataset.keys.split(',').filter(Boolean);p.classList.toggle('miss',ks.some(f=>miss.includes(f)))}
     for(const el of det.querySelectorAll('.fill'))el.classList.toggle('miss',REQ.includes(el.dataset.f)&&lackF(c,el.dataset.f));
     const w=$('#d-todo-wrap');if(w){const h=infHTML(c)+todoHTML(c);if(w.innerHTML!==h)w.innerHTML=h}
     for(const p of det.querySelectorAll('.prop[data-keys]')){const ks=p.dataset.keys.split(',').filter(Boolean);p.classList.toggle('inf',!p.classList.contains('miss')&&ks.some(f=>(c.inf||{})[f]&&!lackF(c,f)))}
     for(const el of det.querySelectorAll('.fill'))el.classList.toggle('inf',!!(c.inf||{})[el.dataset.f]&&!lackF(c,el.dataset.f));
+    for(const el of det.querySelectorAll('.fill'))el.classList.toggle('tbd',isTbd(c[el.dataset.f]));
   }
   mirror(c);
   const t=$('#d-total');if(t)t.textContent=total(c)||'–';
@@ -886,12 +905,14 @@ function act(a,c){
   else if(a==='stop')aborts[c.id]&&aborts[c.id].abort();
   else if(a==='redo')openAI(c);
   else if(a==='drop'){c.status='dropped';c.closedAt=today();upsert(c,true);sel=nx;render();toast('已放弃，可在「已结束」里恢复',()=>{upsert(prev,true);render()})}
-  else if(a==='launch'){c.status='launched';c.launchedAt=today();upsert(c,true);sel=nx;render();toast('已移到「回看」，满两周提醒你对照验证标准',()=>{upsert(prev,true);render()})}
+  else if(a==='launch'&&!c._lw&&['now','target'].some(f=>lackF(c,f)||isTbd(c[f]))){c._lw=true;const f=['now','target'].find(f=>lackF(c,f)||isTbd(c[f]));focusField(f);toast('上线前先把「现状」和「目标值」补上，不然上线后没法对照验证。再点一次「标为已上线」可直接上线')}
+  else if(a==='launch'){delete c._lw;c.status='launched';c.launchedAt=today();upsert(c,true);sel=nx;render();toast('已移到「回看」，满两周提醒你对照验证标准',()=>{upsert(prev,true);render()})}
   else if(a==='solved'){c.status='done';c.closedAt=today();upsert(c,true);if(sel===c.id)sel=nx;render();toast('已记为解决',()=>{upsert(prev,true);render()})}
   else if(a==='unsolved'){c.status='open';c.draft=true;c.unsolved=today();delete c.launchedAt;upsert(c,true);view='fix';lsSet('pc-view','fix');openDetail(c.id);toast('已退回待还原，重新看看阻碍找对了没有')}
   else if(a==='reopen'){c.status='open';delete c.closedAt;upsert(c,true);if(sel===c.id)sel=nx;render();toast('已恢复',()=>{upsert(prev,true);render()})}
 }
-function score(c,d,v){c[d]=c[d]===v?0:v;upsert(c);render()}
+function score(c,d,v){c[d]=c[d]===v?0:v;if(c.sw)delete c.sw[d];upsert(c);render()}
+const swText=c=>DIMS.filter(([d])=>c.sw&&c.sw[d]&&c[d]).map(([d,l])=>l+'：'+c.sw[d]).join('；');
 
 const focusNew=()=>openNew();
 /* new problem = blank draft in 待还原; AI 还原 = modal that fills the selected card */
@@ -961,6 +982,7 @@ function focusField(f){const el=f==='goalType'?det.querySelector('[data-gt]'):f=
 function touched(c){if(c.status==='open'&&view==='fix'&&!c.draft){c.draft=true;persist(c)}const row=body.querySelector(`.it[data-id="${CSS.escape(c.id)}"]`);if(row){row.querySelector('.m').innerHTML=fixMeta(c);row.querySelector('.s').textContent=goalText(c)||c.raw||'';row.querySelector('.t span').textContent=c.title||'未命名问题'}}
 det.addEventListener('click',e=>{
   const c=sel&&cards.get(sel);if(!c)return;
+  const tb=e.target.closest('[data-tbd]');if(tb){const f=tb.dataset.tbd;c[f]='待查';if(c.inf)delete c.inf[f];upsert(c,true);touched(c);render();return}
   const s=e.target.closest('[data-score]');if(s){score(c,s.dataset.score,+s.dataset.v);return}
   const fo=e.target.closest('[data-focus]');if(fo){focusField(fo.dataset.focus);return}
   if(c._busy){const a=e.target.closest('[data-act]');if(a)act(a.dataset.act,c);return}
