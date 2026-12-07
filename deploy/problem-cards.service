@@ -1,0 +1,13 @@
+# 不用 Docker 时可用 systemd 常驻：放到 /etc/systemd/system/problem-cards.service
+[Unit]
+Description=problem-cards
+After=network.target
+
+[Service]
+WorkingDirectory=/opt/problem-cards
+ExecStart=/usr/bin/node --env-file=/opt/problem-cards/.env server.js
+Restart=always
+User=www-data
+
+[Install]
+WantedBy=multi-user.target

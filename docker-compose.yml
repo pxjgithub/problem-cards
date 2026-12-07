@@ -1,0 +1,10 @@
+services:
+  problem-cards:
+    build: .
+    container_name: problem-cards
+    restart: unless-stopped
+    env_file: .env
+    ports:
+      - "127.0.0.1:3000:3000"   # 只对本机开放，由 Nginx 对外；不用 Nginx 就改成 "3000:3000"
+    volumes:
+      - ./data:/app/data
