@@ -302,6 +302,9 @@ body.resizing{cursor:col-resize;user-select:none}
 .prop label svg{color:var(--ink3)}
 .prop textarea{display:block;width:100%;border:0;outline:0;background:none;resize:none;overflow:hidden;padding:6px 8px;margin-left:-8px;width:calc(100% + 8px);border-radius:6px;line-height:1.6;font-size:14.5px;min-height:34px;transition:background .12s}
 .prop textarea:hover,.prop textarea:focus{background:var(--hover)}
+.stage .prop textarea{background:var(--hover);margin:2px 0 0;width:100%;padding:6px 10px}
+.stage .prop textarea:focus{background:var(--hover);box-shadow:0 0 0 2px var(--acc-bg)}
+.stage .prop.miss textarea{background:var(--warn-bg)}
 .prop textarea::placeholder{color:var(--ink3)}
 .prop.miss label,.prop.miss label svg{color:var(--warn)}
 .prop.miss textarea{background:var(--warn-bg)}
@@ -535,8 +538,8 @@ const F={
  result:{n:'结果',ph:'对照想达成的结果，现在实际怎样',ask:'对照目标里想达成的结果问：现在实际做到什么程度'},
  tollTypes:{n:'代价类型',ask:'点选一下：这个差距让人损失了什么'},
  freq:{n:'频率',ph:'多久一次，如 每单',opt:1},
- loss:{n:'每次损失',ph:'损失多少，如 退回重填约 20 分钟',ask:'问用户：每次因此多花多少时间或钱'},
- cause:{n:'原因',ph:'什么挡住了，如 填报时不校验税号',ask:'自己走一遍流程，看卡在哪一步'},
+ loss:{n:'代价',ph:'付出了什么、多久一次、每次损失多少，如 每单平均退回 1.6 次，垫付资金被占两周以上',ask:'问用户：因为这件事付出了什么，多久一次'},
+ cause:{n:'阻碍',ph:'是什么挡住了想要的结果？写背后的本质原因，不是表面现象',ask:'多问几次「为什么做不到」，直到找到根上那个'},
  effect:{n:'导致',ph:'导致什么，如 填错要等审核才发现',opt:1},
  evidence:{n:'证据',ph:'引用原话或数据，如 近 3 个月 72% 退单因税号错误',ask:'查数据或日志，证明它是主要原因'},
  detour:{n:'绕开的路',ph:'一定要搬开它吗？有没有别的路（可选）',opt:1},
@@ -581,8 +584,14 @@ const SEED=[
  {id:'ex-weekly',v:6,example:true,status:'open',created:Date.now()-864e5,title:'周报只能截图手动发',raw:'能不能在报表页加个按钮，一键把周报发到老板邮箱？每周五都要手动截图发，好麻烦。',goalType:'user',who:'运营',scene:'每周五交周报',want:'少花时间把周报交到老板手上',metric:'每周整理周报的时间',now:'约 30 分钟',target:'5 分钟',result:'每次要花约半小时，图多时容易漏页被追问',situation:'运营每周五在报表页逐张截图，再拼进邮件发给老板，每次约半小时，图多了容易漏页，被追问还得重截',howNow:'在报表页逐张截图，再拼到邮件里发给老板',tollTypes:['时间','情绪'],freq:'每周五',loss:'"每周五都要手动截图发，好麻烦"',cause:'报表页没有导出或订阅，只能截图后手动发送',effect:'',evidence:'"每周五都要手动截图发，好麻烦"',evidenceSource:'原话',detour:'老板直接订阅报表页，是否就不用发了？',period:'一个月',todo:{},inf:{now:'按逐张截图、再拼进邮件估算；问运营实际每次要多久',target:'导出或订阅后通常只需检查一遍；和运营确认多少算满意',metric:'原话只说麻烦，没给指标；用整理时间衡量最直接'},pain:0,people:0,biz:0,cost:0}
 ];
 const SEEDMAP=Object.fromEntries(SEED.map(c=>[c.id,c]));
+function fold(c){let ch=false;
+  if(c.freq){c.loss=[c.freq,c.loss].filter(Boolean).join('，');c.freq='';ch=true}
+  if(c.effect){c.cause=[c.cause,'导致'+c.effect].filter(Boolean).join('，');c.effect='';ch=true}
+  return ch}
+SEED.forEach(fold);
 function migrate(c){
-  if(c.v===6)return false;
+  const fd=fold(c);
+  if(c.v===6)return fd;
   if(c.example&&SEEDMAP[c.id]){const k=SEEDMAP[c.id];for(const f in k)if(!['status','pain','people','biz','cost','created','launchedAt','closedAt','unsolved'].includes(f))c[f]=k[f];return true}
   Object.assign(c,{v:6,inf:c.inf||{},howNow:c.howNow||'',who:c.who||'',scene:c.scene||'',want:c.want||c.goal||'',metric:c.metric||'',now:c.now||c.gap||'',target:c.target||'',tollTypes:c.tollTypes||[],freq:c.freq||'',loss:c.loss||c.toll||'',cause:c.cause||c.obstacle||'',effect:c.effect||'',evidenceSource:c.evidenceSource||'',period:c.period||'',todo:c.todo||{}});
   for(const f of ['goal','gap','toll','obstacle','verify'])delete c[f];
@@ -614,7 +623,7 @@ function removeCard(id){
 }
 
 /* AI */
-const KEYS=['title','goalType','who','scene','want','result','howNow','freq','loss','cause','effect','evidence','evidenceSource','detour'];
+const KEYS=['title','goalType','who','scene','want','result','howNow','loss','cause','evidence','evidenceSource','detour'];
 function prompt(raw){return `你是资深产品经理，帮我把用户原话拆成一张问题卡。
 结构：目标（谁、在什么场景、想达成什么结果）→ 现状（现在怎么做、结果是什么）→ 差距/痛点（想要的结果和现在的结果差在哪、付出了什么代价）→ 问题/阻碍（为什么到不了）。
 规则：原话里有的直接提取；原话没有或不全的，要基于片段信息、场景常识和行业经验分析推断，把字段补全，不要留空。推断要保守、具体，数字用"约"表述。每个推断出来的字段，都在 inferred 里写一句：推断依据 + 怎么核实（去问谁、查什么数据），不超过 40 字。原话里直接有的字段不要放进 inferred。实在无法推断才留空，并在 todo 里写下一步。
@@ -628,10 +637,8 @@ function prompt(raw){return `你是资深产品经理，帮我把用户原话拆
 - howNow：现在为了达成 want 实际怎么做（步骤、频率、工具），只写做法，不超过 30 字
 - result：现在的结果，必须直接回答 want：对照"想达成的结果"，现在实际做到什么程度。能量化就给数字（如 平均 18 天才到账），不能就写具体表现；只写事实不写原因，不超过 30 字。want 和 result 放在一起要能直接看出差距
 - tollTypes：代价类型数组，只能从 ["时间","金钱","返工","流失","情绪"] 里选
-- freq：多久发生一次，如 每周五、每单
-- loss：每次损失多少，尽量引用原话，不要以"每次"开头
-- cause：挡住抹平差距的主要原因，写成具体可落实的问题（哪个环节、因为什么做不到），不写方案
-- effect：这个原因导致了什么
+- loss：代价，一句话写清付出了什么、多久一次、每次损失多少，尽量引用原话，不超过 40 字
+- cause：阻碍，挡住 want 的本质原因，不是表面现象。做法：从用户的表面诉求或抱怨出发，连续追问「为了什么」「为什么现在做不到」，直到找到背后的根本约束。例：用户说要一匹更快的马，表面是马不够快，本质是从 A 点到 B 点太慢，阻碍要写到这一层。写成具体、可落实的一句话，不写方案，不超过 40 字；表面现象可以写进 evidence
 - evidence：证明这个原因存在的依据。原话有就引用并加引号；没有就写最可能找到的证据（如 某数据显示…），并放进 inferred
 - evidenceSource："原话"、"数据"、"观察"、"访谈" 之一，没有证据就留空
 - detour：一定要搬开这个阻碍吗？写一条可能绕开它的路，可留空
@@ -639,7 +646,7 @@ function prompt(raw){return `你是资深产品经理，帮我把用户原话拆
 - todo：对象，键是仍然留空的必填字段名，值是下一步
 
 只输出一个 JSON 对象，按这个顺序，不要任何其他文字：
-{"title":"","goalType":"","who":"","scene":"","want":"","howNow":"","result":"","tollTypes":[],"freq":"","loss":"","cause":"","effect":"","evidence":"","evidenceSource":"","detour":"","inferred":{},"todo":{}}
+{"title":"","goalType":"","who":"","scene":"","want":"","howNow":"","result":"","tollTypes":[],"loss":"","cause":"","evidence":"","evidenceSource":"","detour":"","inferred":{},"todo":{}}
 
 【用户原话】
 ${raw}`}
@@ -814,10 +821,10 @@ function stageHTML(c){
   </div>
   <div class="stage" data-stage="差距"><div class="sh">差距<small>痛点：差在哪，代价多大</small></div>
     ${propRow(c,'','差在哪','i-goal',`<div class="sent">想要 ${tok(c,'want')}，实际 ${tok(c,'result')}</div>`,'由目标和现状的结果自动拼出，不用填')}
-    ${propRow(c,'tollTypes,loss','代价','i-block',`${chips(c,'tollTypes',TOLL,b)}<div class="sent">${fill(c,'freq')}，每次 ${fill(c,'loss')}</div>`,'代价越具体，痛感越好判断')}
+    ${propRow(c,'tollTypes,loss','代价','i-block',`${chips(c,'tollTypes',TOLL,b)}<textarea id="d-loss" data-f="loss" rows="1" placeholder="${esc(F.loss.ph)}"${c._busy?' readonly':''}>${esc(c.loss||'')}</textarea>`,'代价越具体，痛感越好判断')}
   </div>
   <div class="stage" data-stage="问题"><div class="sh">问题<small>阻碍：为什么到不了</small></div>
-    ${propRow(c,'cause','问题','i-help',`<div class="sent">因为 ${fill(c,'cause')}，导致 ${fill(c,'effect')}</div>`,'写到能落实的程度：哪个环节、因为什么做不到')}
+    ${propRow(c,'cause','阻碍','i-help',`<textarea id="d-cause" data-f="cause" rows="1" placeholder="${esc(F.cause.ph)}"${c._busy?' readonly':''}>${esc(c.cause||'')}</textarea>`,'多问几次「为什么做不到」，直到找到根上那个；表面现象可以写进证据')}
     ${propRow(c,'evidence','证据','i-quote',`${chips(c,'evidenceSource',SRC,b)}<div class="sent">${fill(c,'evidence')}</div>`)}
     ${propRow(c,'','绕开的路','i-route',`<div class="sent">${fill(c,'detour')}</div>`)}
     <div class="callout">${ic('i-help')}<p>去掉这个问题，差距能抹平吗？不能，说明还没找到主要的那个。<br>一定要搬开它吗？有没有绕开的路？</p></div>
