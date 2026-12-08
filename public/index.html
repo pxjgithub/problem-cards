@@ -531,7 +531,8 @@ const F={
  situation:{n:'现在的情况',ph:'谁在什么情况下，现在是怎么做的，结果怎样，付出了什么',ask:'问用户：现在是怎么做的、结果怎样、付出了什么，只写事实不写原因'},
  now:{n:'指标现值',ph:'现在，如 18 天',ask:'查后台数据，或问提需求的人现在大概多少'},
  target:{n:'目标值',ph:'目标，如 7 天',ask:'和业务方确认：做到多少算满意'},
- howNow:{n:'现在的做法',ph:'现在怎么应付，如 自己反复找票重填',opt:1},
+ howNow:{n:'现在怎么做',ph:'现在具体怎么做，如 逐张录入发票后提交，被退回再重开',ask:'问用户：现在为了这件事具体是怎么做的'},
+ result:{n:'结果',ph:'对照想达成的结果，现在实际怎样',ask:'对照目标里想达成的结果问：现在实际做到什么程度'},
  tollTypes:{n:'代价类型',ask:'点选一下：这个差距让人损失了什么'},
  freq:{n:'频率',ph:'多久一次，如 每单',opt:1},
  loss:{n:'每次损失',ph:'损失多少，如 退回重填约 20 分钟',ask:'问用户：每次因此多花多少时间或钱'},
@@ -542,9 +543,9 @@ const F={
  period:{n:'观察期',ph:'一个月',opt:1}
 };
 const TOLL=['时间','金钱','返工','流失','情绪'],SRC=['原话','数据','观察','访谈'];
-const REQ=['goalType','who','want','situation','tollTypes','loss','cause','evidence'];
+const REQ=['goalType','who','want','howNow','result','tollTypes','loss','cause','evidence'];
 const GONE=['metric','target','now'];
-const STAGES=[['目标','要去哪',['goalType','who','want']],['现状','现在在哪',['situation']],['差距','痛点：付出了什么代价',['tollTypes','loss']],['问题','阻碍：为什么到不了',['cause','evidence']],['验证','怎样算解决',[]]];
+const STAGES=[['目标','要去哪',['goalType','who','want']],['现状','现在在哪',['howNow','result']],['差距','痛点：差在哪，代价多大',['want','result','tollTypes','loss']],['问题','阻碍：为什么到不了',['cause','evidence']],['验证','怎样算解决',[]]];
 const GT={user:'用户目标',biz:'业务目标'};
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -555,14 +556,14 @@ const daysSince=s=>{if(!s)return 0;const [y,m,d]=s.split('-').map(Number);return
 const fmt=ms=>{if(!ms||ms<1e6)return '';const d=new Date(ms),n=new Date();if(d.toDateString()===n.toDateString())return pad(d.getHours())+':'+pad(d.getMinutes());return (d.getMonth()+1)+'月'+d.getDate()+'日'};
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
 const lack=v=>!String(v||'').trim()||/^待补/.test(String(v).trim());
-const lackF=(c,f)=>f==='situation'&&c.situation===undefined?false:f==='tollTypes'?!(c.tollTypes&&c.tollTypes.length):lack(c[f]);
+const lackF=(c,f)=>(f==='result'||f==='howNow')&&c.result===undefined?false:f==='tollTypes'?!(c.tollTypes&&c.tollTypes.length):lack(c[f]);
 const missing=c=>REQ.filter(f=>lackF(c,f));
 const goalText=c=>[c.who,c.scene&&('在'+c.scene),c.want&&('想'+c.want)].filter(Boolean).join('，');
 const gapText=c=>c.metric||c.now||c.target?`${c.metric||'指标'}：现在 ${c.now||'?'}，目标 ${c.target||'?'}`:'';
 const tollText=c=>[(c.tollTypes||[]).join('、'),[c.freq,c.loss&&('每次'+c.loss)].filter(Boolean).join('，')].filter(Boolean).join('：');
 const numU=v=>{const m=String(v||'').match(/(-?\d+(?:\.\d+)?)\s*(%|[^\d\s，,。、；;以内上下左右约]{0,4})/);return m?{n:parseFloat(m[1]),u:m[2]}:null};
 const gapCalc=c=>{if(lack(c.now)||lack(c.target))return '';const a=numU(c.now),b=numU(String(c.target).replace(/^\s*\d+\s*个?\s*(月|周|天|年|日|星期)内\s*[，,]?\s*(降到|提升到|提高到|达到|到|变为|做到)?\s*/,''));if(a&&b&&(a.u===b.u||!a.u||!b.u)){const d=Math.abs(a.n-b.n);const u=a.u||b.u;if(u==='%')return `差 ${+d.toFixed(2)} 个百分点`;return `差 ${+d.toFixed(2)}${u?' '+u:''}`+(a.n?`（约 ${Math.round(d/Math.abs(a.n)*100)}%）`:'')}return `从 ${c.now} 到 ${c.target}`};
-const verifyText=c=>`上线后${c.period||'一个月'}内回看：${c.want||'目标'}达成了没有，现在的情况有没有改善`;
+const verifyText=c=>`上线后${c.period||'一个月'}内回看：${c.want||'目标'}达成了没有${c.result?'（原来：'+c.result+'）':''}`;
 const complete=c=>!missing(c).length;
 const scored=c=>!!(c.pain&&c.people&&c.biz&&c.cost);
 const total=c=>scored(c)?c.pain+c.people+c.biz+c.cost:0;
@@ -575,9 +576,9 @@ const todoFor=(c,f)=>(c.todo&&c.todo[f])||F[f].ask;
 const fallbackTitle=raw=>{const s=String(raw||'').replace(/\s+/g,' ').trim();return s?s.slice(0,18)+(s.length>18?'…':''):'未命名问题'};
 
 const SEED=[
- {id:'ex-invoice',v:6,example:true,status:'open',created:Date.now()-864e5*3,title:'填报时不校验抬头和税号',raw:'报销能不能加个 OCR，自动识别发票？',goalType:'user',who:'出差员工',scene:'出差回来报销',want:'一周内拿到报销款',metric:'报销到账天数',now:'平均 18 天',target:'7 天',situation:'出差员工回来后对着二十多张发票逐张录入提交，常因抬头、税号不对被财务退回重开，平均 18 天才到账，期间一直垫着钱',howNow:'被退回后自己重新找票、改抬头再提交',tollTypes:['时间','金钱','返工'],freq:'每单',loss:'平均退回 1.6 次，垫付资金被占用两周以上',cause:'填报时系统不校验发票抬头和税号',effect:'填错要等财务审核才发现，被退回重填',evidence:'近 3 个月退单记录：72% 原因是"发票抬头/税号错误"，录入慢只占 9%',evidenceSource:'数据',detour:'差旅统一走公司协议酒店/机票，发票由供应商直接开对',period:'一个月',todo:{},pain:3,people:3,biz:2,cost:3},
- {id:'ex-ocr',v:6,example:true,status:'open',created:Date.now()-864e5*3+1,title:'发票信息只能手动录入',raw:'报销能不能加个 OCR，自动识别发票？',goalType:'user',who:'出差员工',scene:'提交报销',want:'少花时间录入发票',metric:'单张发票录入时间',now:'约 2 分钟',target:'0.5 分钟',situation:'提交报销时对着纸质发票逐项手打金额、税号，每张约 2 分钟，票多时要录十几分钟，有抱怨但很少因此出错',howNow:'对着发票逐项手打',tollTypes:['时间','情绪'],freq:'每张发票',loss:'多花约 1.5 分钟，有抱怨但没有因此退单',cause:'发票信息只能逐项手打，没有自动识别',effect:'',evidence:'近 3 个月退单记录里，"录入慢"只占 9%',evidenceSource:'数据',detour:'',period:'一个月',todo:{},pain:1,people:3,biz:1,cost:1},
- {id:'ex-weekly',v:6,example:true,status:'open',created:Date.now()-864e5,title:'周报只能截图手动发',raw:'能不能在报表页加个按钮，一键把周报发到老板邮箱？每周五都要手动截图发，好麻烦。',goalType:'user',who:'运营',scene:'每周五交周报',want:'少花时间把周报交到老板手上',metric:'每周整理周报的时间',now:'约 30 分钟',target:'5 分钟',situation:'运营每周五在报表页逐张截图，再拼进邮件发给老板，每次约半小时，图多了容易漏页，被追问还得重截',howNow:'在报表页逐张截图，再拼到邮件里发给老板',tollTypes:['时间','情绪'],freq:'每周五',loss:'"每周五都要手动截图发，好麻烦"',cause:'报表页没有导出或订阅，只能截图后手动发送',effect:'',evidence:'"每周五都要手动截图发，好麻烦"',evidenceSource:'原话',detour:'老板直接订阅报表页，是否就不用发了？',period:'一个月',todo:{},inf:{now:'按逐张截图、再拼进邮件估算；问运营实际每次要多久',target:'导出或订阅后通常只需检查一遍；和运营确认多少算满意',metric:'原话只说麻烦，没给指标；用整理时间衡量最直接'},pain:0,people:0,biz:0,cost:0}
+ {id:'ex-invoice',v:6,example:true,status:'open',created:Date.now()-864e5*3,title:'填报时不校验抬头和税号',raw:'报销能不能加个 OCR，自动识别发票？',goalType:'user',who:'出差员工',scene:'出差回来报销',want:'一周内拿到报销款',metric:'报销到账天数',now:'平均 18 天',target:'7 天',result:'平均 18 天才到账，约四成单据被退回重开过',situation:'出差员工回来后对着二十多张发票逐张录入提交，常因抬头、税号不对被财务退回重开，平均 18 天才到账，期间一直垫着钱',howNow:'被退回后自己重新找票、改抬头再提交',tollTypes:['时间','金钱','返工'],freq:'每单',loss:'平均退回 1.6 次，垫付资金被占用两周以上',cause:'填报时系统不校验发票抬头和税号',effect:'填错要等财务审核才发现，被退回重填',evidence:'近 3 个月退单记录：72% 原因是"发票抬头/税号错误"，录入慢只占 9%',evidenceSource:'数据',detour:'差旅统一走公司协议酒店/机票，发票由供应商直接开对',period:'一个月',todo:{},pain:3,people:3,biz:2,cost:3},
+ {id:'ex-ocr',v:6,example:true,status:'open',created:Date.now()-864e5*3+1,title:'发票信息只能手动录入',raw:'报销能不能加个 OCR，自动识别发票？',goalType:'user',who:'出差员工',scene:'提交报销',want:'少花时间录入发票',metric:'单张发票录入时间',now:'约 2 分钟',target:'0.5 分钟',result:'每张发票录入约 2 分钟，票多时要十几分钟',situation:'提交报销时对着纸质发票逐项手打金额、税号，每张约 2 分钟，票多时要录十几分钟，有抱怨但很少因此出错',howNow:'对着发票逐项手打',tollTypes:['时间','情绪'],freq:'每张发票',loss:'多花约 1.5 分钟，有抱怨但没有因此退单',cause:'发票信息只能逐项手打，没有自动识别',effect:'',evidence:'近 3 个月退单记录里，"录入慢"只占 9%',evidenceSource:'数据',detour:'',period:'一个月',todo:{},pain:1,people:3,biz:1,cost:1},
+ {id:'ex-weekly',v:6,example:true,status:'open',created:Date.now()-864e5,title:'周报只能截图手动发',raw:'能不能在报表页加个按钮，一键把周报发到老板邮箱？每周五都要手动截图发，好麻烦。',goalType:'user',who:'运营',scene:'每周五交周报',want:'少花时间把周报交到老板手上',metric:'每周整理周报的时间',now:'约 30 分钟',target:'5 分钟',result:'每次要花约半小时，图多时容易漏页被追问',situation:'运营每周五在报表页逐张截图，再拼进邮件发给老板，每次约半小时，图多了容易漏页，被追问还得重截',howNow:'在报表页逐张截图，再拼到邮件里发给老板',tollTypes:['时间','情绪'],freq:'每周五',loss:'"每周五都要手动截图发，好麻烦"',cause:'报表页没有导出或订阅，只能截图后手动发送',effect:'',evidence:'"每周五都要手动截图发，好麻烦"',evidenceSource:'原话',detour:'老板直接订阅报表页，是否就不用发了？',period:'一个月',todo:{},inf:{now:'按逐张截图、再拼进邮件估算；问运营实际每次要多久',target:'导出或订阅后通常只需检查一遍；和运营确认多少算满意',metric:'原话只说麻烦，没给指标；用整理时间衡量最直接'},pain:0,people:0,biz:0,cost:0}
 ];
 const SEEDMAP=Object.fromEntries(SEED.map(c=>[c.id,c]));
 function migrate(c){
@@ -613,9 +614,9 @@ function removeCard(id){
 }
 
 /* AI */
-const KEYS=['title','goalType','who','scene','want','situation','howNow','freq','loss','cause','effect','evidence','evidenceSource','detour'];
+const KEYS=['title','goalType','who','scene','want','result','howNow','freq','loss','cause','effect','evidence','evidenceSource','detour'];
 function prompt(raw){return `你是资深产品经理，帮我把用户原话拆成一张问题卡。
-结构：目标（要去哪）→ 现状（现在在哪）→ 差距/痛点（付出了什么代价）→ 问题/阻碍（为什么到不了）。
+结构：目标（谁、在什么场景、想达成什么结果）→ 现状（现在怎么做、结果是什么）→ 差距/痛点（想要的结果和现在的结果差在哪、付出了什么代价）→ 问题/阻碍（为什么到不了）。
 规则：原话里有的直接提取；原话没有或不全的，要基于片段信息、场景常识和行业经验分析推断，把字段补全，不要留空。推断要保守、具体，数字用"约"表述。每个推断出来的字段，都在 inferred 里写一句：推断依据 + 怎么核实（去问谁、查什么数据），不超过 40 字。原话里直接有的字段不要放进 inferred。实在无法推断才留空，并在 todo 里写下一步。
 
 字段：
@@ -624,8 +625,8 @@ function prompt(raw){return `你是资深产品经理，帮我把用户原话拆
 - who：谁，具体人群，不超过 10 字
 - scene：在什么场景，不超过 12 字，不要以"在"开头
 - want：想达成什么结果，不超过 20 字，不含功能和方案，不要以"想"开头。用户提的功能只是线索，要追问为了什么
-- situation：现在的情况，按「谁在什么情况下，现在是怎么做的（步骤、频率、工具），结果怎样（能量化就给数字，不能就写具体表现），付出了什么」写成一两句，不超过 80 字；只写事实，不写原因（原因放 cause），只写和目标相关的
-- howNow：用户现在怎么应付这件事（变通做法），不超过 25 字
+- howNow：现在为了达成 want 实际怎么做（步骤、频率、工具），只写做法，不超过 30 字
+- result：现在的结果，必须直接回答 want：对照"想达成的结果"，现在实际做到什么程度。能量化就给数字（如 平均 18 天才到账），不能就写具体表现；只写事实不写原因，不超过 30 字。want 和 result 放在一起要能直接看出差距
 - tollTypes：代价类型数组，只能从 ["时间","金钱","返工","流失","情绪"] 里选
 - freq：多久发生一次，如 每周五、每单
 - loss：每次损失多少，尽量引用原话，不要以"每次"开头
@@ -638,7 +639,7 @@ function prompt(raw){return `你是资深产品经理，帮我把用户原话拆
 - todo：对象，键是仍然留空的必填字段名，值是下一步
 
 只输出一个 JSON 对象，按这个顺序，不要任何其他文字：
-{"title":"","goalType":"","who":"","scene":"","want":"","situation":"","howNow":"","tollTypes":[],"freq":"","loss":"","cause":"","effect":"","evidence":"","evidenceSource":"","detour":"","inferred":{},"todo":{}}
+{"title":"","goalType":"","who":"","scene":"","want":"","howNow":"","result":"","tollTypes":[],"freq":"","loss":"","cause":"","effect":"","evidence":"","evidenceSource":"","detour":"","inferred":{},"todo":{}}
 
 【用户原话】
 ${raw}`}
@@ -795,7 +796,7 @@ function render(){
 }
 const CE=(()=>{const d=document.createElement('div');try{d.contentEditable='plaintext-only'}catch(e){}return d.contentEditable==='plaintext-only'?'plaintext-only':'true'})();
 const chipOn=(c,f,v)=>f==='tollTypes'?(c.tollTypes||[]).includes(v):c[f]===v;
-function fill(c,f){const miss=!c._busy&&REQ.includes(f)&&lackF(c,f);const inf=!c._busy&&c.inf&&c.inf[f]&&!miss;return `<span class="fill${miss?' miss':''}${inf?' inf':''}${c._busy&&!c[f]?' load':''}"${inf?` title="AI 推断：${esc(c.inf[f])}"`:''} id="d-${f}" data-f="${f}" role="textbox" aria-label="${esc(F[f].n)}" data-ph="${esc(F[f].ph)}" contenteditable="${c._busy?'false':CE}">${esc(c[f])}</span>`}
+function fill(c,f){const miss=!c._busy&&REQ.includes(f)&&lackF(c,f);const inf=!c._busy&&c.inf&&c.inf[f]&&!miss;return `<span class="fill${miss?' miss':''}${inf?' inf':''}${c._busy&&!c[f]?' load':''}"${inf?` title="AI 推断：${esc(c.inf[f])}"`:''} id="d-${f}" data-f="${f}" role="textbox" aria-label="${esc(F[f].n)}" data-ph="${esc(f==='result'&&c.want?'对照「'+c.want+'」，现在实际怎样':F[f].ph)}" contenteditable="${c._busy?'false':CE}">${esc(c[f])}</span>`}
 function tok(c,f){return `<span class="tok${lackF(c,f)?' miss':''}" data-mirror="${f}">${esc(c[f]||'待补')}</span>`}
 function mirror(c){for(const t of det.querySelectorAll('[data-mirror]')){const f=t.dataset.mirror;t.textContent=c[f]||'待补';t.classList.toggle('miss',lackF(c,f))}const g=det.querySelector('[data-calc]');if(g){const v=gapCalc(c);g.textContent=v||'填好目标值和现状后自动算出';g.classList.toggle('miss',!v)}}
 function propRow(c,key,label,icn,inner,hint){const miss=!c._busy&&key&&missing(c).some(f=>key.split(',').includes(f));const inf=!c._busy&&key&&key.split(',').some(f=>(c.inf||{})[f]&&!lackF(c,f));return `<div class="prop${miss?' miss':''}${inf&&!miss?' inf':''}" data-keys="${key}"><label>${ic(icn)}${label}</label><div>${inner}${hint?`<p class="hintl">${hint}</p>`:''}</div></div>`}
@@ -808,10 +809,11 @@ function stageHTML(c){
     ${propRow(c,'who,want','目标','i-goal',`<div class="sent">${fill(c,'who')} 在 ${fill(c,'scene')}，想 ${fill(c,'want')}</div>`,'只写想要的结果，不写功能')}
   </div>
   <div class="stage" data-stage="现状"><div class="sh">现状<small>现在在哪</small></div>
-    ${propRow(c,'situation','现在的情况','i-rank',`<textarea id="d-situation" data-f="situation" rows="2" placeholder="${esc(F.situation.ph)}"${c._busy?' readonly':''}>${esc(c.situation||'')}</textarea>`,'过程 + 结果 + 代价，只写事实；为什么会这样放到下面的「问题」里')}
-    ${propRow(c,'','现在的做法','i-route',`<div class="sent">${fill(c,'howNow')}</div>`,'用户现在怎么应付，变通做法往往就是代价')}
+    ${propRow(c,'howNow','现在怎么做','i-route',`<div class="sent">${fill(c,'howNow')}</div>`,'为了达成目标，现在具体怎么做：步骤、频率、工具')}
+    ${propRow(c,'result','结果是什么','i-rank',`<div class="sent">${fill(c,'result')}</div>`,'对准目标里「想达成的结果」来写，能量化就给数字；为什么会这样放到「问题」里')}
   </div>
-  <div class="stage" data-stage="差距"><div class="sh">差距<small>痛点：付出了什么代价</small></div>
+  <div class="stage" data-stage="差距"><div class="sh">差距<small>痛点：差在哪，代价多大</small></div>
+    ${propRow(c,'','差在哪','i-goal',`<div class="sent">想要 ${tok(c,'want')}，实际 ${tok(c,'result')}</div>`,'由目标和现状的结果自动拼出，不用填')}
     ${propRow(c,'tollTypes,loss','代价','i-block',`${chips(c,'tollTypes',TOLL,b)}<div class="sent">${fill(c,'freq')}，每次 ${fill(c,'loss')}</div>`,'代价越具体，痛感越好判断')}
   </div>
   <div class="stage" data-stage="问题"><div class="sh">问题<small>阻碍：为什么到不了</small></div>
@@ -821,7 +823,7 @@ function stageHTML(c){
     <div class="callout">${ic('i-help')}<p>去掉这个问题，差距能抹平吗？不能，说明还没找到主要的那个。<br>一定要搬开它吗？有没有绕开的路？</p></div>
   </div>
   <div class="stage" data-stage="验证"><div class="sh">验证<small>怎样算解决</small></div>
-    ${propRow(c,'','验证标准','i-ok',`<div class="sent">上线后 ${fill(c,'period')} 内回看：用户想要的「${esc(c.want||'结果')}」达成了没有，现在的情况有没有改善</div>`,'根据目标自动生成，只需填观察期')}
+    ${propRow(c,'','验证标准','i-ok',`<div class="sent">上线后 ${fill(c,'period')} 内回看：「${esc(c.want||'想达成的结果')}」达成了没有，和原来的「${esc(c.result||'结果')}」比有没有改善</div>`,'根据目标和现状自动生成，只需填观察期')}
   </div>`;
 }
 function infHTML(c){const ks=infKeys(c);if(c._busy||!ks.length)return '';const val=f=>f==='tollTypes'?(c.tollTypes||[]).join('、'):f==='goalType'?GT[c.goalType]||'':c[f];return `<div class="infp"><h4>${ic('i-spark')}AI 推断了 ${ks.length} 项，核实后确认<button class="btn" type="button" data-confirm="*">全部确认</button></h4>${ks.map(f=>`<div class="ir"><b>${esc(F[f].n)}</b><span><span class="v">${esc(val(f))}</span><span class="why">${esc(c.inf[f])}</span></span><button type="button" data-confirm="${f}">确认</button></div>`).join('')}</div>`}
@@ -875,7 +877,7 @@ function renderDetail(force){
     ${stageHTML(c)}
     <div class="sec">判断</div>
     <div class="judge${canJudge?'':' off'}">${segs(c,' big')}<div class="total"><b class="num" id="d-total">${total(c)||'–'}</b><small>总分 / 12</small></div></div>
-    ${canJudge?`<div class="ref"><div><b>痛感看代价</b><span>${esc(tollText(c))}</span></div>${infKeys(c).length?`<div><b>注意</b><span>这张卡有 ${infKeys(c).length} 项是 AI 推断的，打分前最好先核实</span></div>`:''}<div><b>业务关联</b><span>${c.goalType==='biz'?'这是业务目标，直接关联':'这是用户目标，看它离业务目标有多近'}</span></div></div>`:`<div class="lock">补齐上面的待补项后才能打分。</div>`}
+    ${canJudge?`<div class="ref"><div><b>痛感看差距</b><span>${esc([c.want&&c.result?'想要'+c.want+'，实际'+c.result:'',tollText(c)].filter(Boolean).join('；'))}</span></div>${infKeys(c).length?`<div><b>注意</b><span>这张卡有 ${infKeys(c).length} 项是 AI 推断的，打分前最好先核实</span></div>`:''}<div><b>业务关联</b><span>${c.goalType==='biz'?'这是业务目标，直接关联':'这是用户目标，看它离业务目标有多近'}</span></div></div>`:`<div class="lock">补齐上面的待补项后才能打分。</div>`}
     ${c.status==='open'&&c.draft&&!c._busy?`<div class="subbar" id="d-sub"${canJudge?'':' hidden'}>${ic('i-ok')}<span><b>必填项已齐</b>${infKeys(c).length?`，还有 ${infKeys(c).length} 项 AI 推断待核实`:''}。提交后进入排序打分。</span><span class="sp"></span><button class="btn p" data-act="torank" type="button">${ic('i-rank')}提交到排序</button></div>`:''}
     <div class="sec">用户原话</div>
     <div class="quote"><textarea id="d-raw" data-f="raw" rows="1" placeholder="没有原话"${c._busy?' readonly':''}>${esc(c.raw)}</textarea></div>
@@ -938,7 +940,7 @@ function score(c,d,v){c[d]=c[d]===v?0:v;upsert(c);render()}
 const focusNew=()=>openNew();
 /* new problem = blank draft in 待还原; AI 还原 = modal that fills the selected card */
 let nm=null;
-const NEWBLANK=()=>({id:uid(),status:'open',draft:true,created:Date.now(),title:'',raw:'',v:6,inf:{},howNow:'',goalType:'',who:'',scene:'',want:'',metric:'',situation:'',now:'',target:'',tollTypes:[],freq:'',loss:'',cause:'',effect:'',evidence:'',evidenceSource:'',detour:'',period:'',todo:{},pain:0,people:0,biz:0,cost:0});
+const NEWBLANK=()=>({id:uid(),status:'open',draft:true,created:Date.now(),title:'',raw:'',v:6,inf:{},howNow:'',goalType:'',who:'',scene:'',want:'',metric:'',result:'',now:'',target:'',tollTypes:[],freq:'',loss:'',cause:'',effect:'',evidence:'',evidenceSource:'',detour:'',period:'',todo:{},pain:0,people:0,biz:0,cost:0});
 const isBlank=c=>c.status==='open'&&!c.raw.trim()&&!c.goalType&&!(c.tollTypes||[]).length&&!KEYS.some(k=>k!=='goalType'&&String(c[k]||'').trim());
 const EXAMPLES=[
 '报销太麻烦了。上次出差回来贴了二十多张发票，财务退回来两次，说抬头和税号不对，又得一张张找供应商重开，前后折腾了快三周才拿到钱。',
