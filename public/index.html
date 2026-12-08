@@ -355,6 +355,16 @@ body.resizing{cursor:col-resize;user-select:none}
 .chip[aria-pressed=true]{background:var(--acc-bg);border-color:transparent;color:var(--acc);font-weight:500}
 .prop.miss .chips .chip{border-color:color-mix(in srgb,var(--warn) 45%,var(--line2))}
 .hintl{font-size:12px;color:var(--ink3);margin:2px 0 0}
+.mopt{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:8px}
+.mopt .mtip{font-size:12px;color:var(--ink3);margin-right:2px}
+.mo{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 10px;border-radius:7px;border:1px solid var(--line2);background:var(--panel);font-size:13px;color:var(--ink2);transition:border-color .12s,background-color .12s}
+.mo:hover{border-color:color-mix(in srgb,var(--acc) 45%,var(--line2))}
+.mo b{font-weight:500;color:var(--ink)}.mo span{color:var(--ink3);font-size:12px}
+.mo i{font-style:normal;font-size:10.5px;color:var(--ink3);background:var(--hover);border-radius:4px;padding:0 5px;line-height:17px}
+.mo[aria-pressed=true]{border-color:var(--acc);background:var(--acc-bg)}.mo[aria-pressed=true] b{color:var(--acc)}
+.mbtn,.mlink{display:inline-flex;align-items:center;gap:5px;height:28px;padding:0 10px;border-radius:7px;font-size:13px;color:var(--acc);background:var(--acc-bg);font-weight:500}
+.mbtn:hover{filter:brightness(.97)}.mlink{background:transparent;padding:0 6px}.mlink:hover{background:var(--hover)}
+.mbtn svg,.mlink svg{width:14px;height:14px}
 .todo{border:1px solid color-mix(in srgb,var(--warn) 30%,var(--line));background:var(--warn-bg);border-radius:10px;padding:10px 12px;margin-bottom:20px}
 .todo h4{margin:0 0 6px;font-size:12px;font-weight:600;color:var(--warn);display:flex;align-items:center;gap:6px}
 .todo button{display:grid;grid-template-columns:5.5em minmax(0,1fr);gap:8px;width:100%;text-align:left;padding:5px 6px;border-radius:6px;font-size:13px;color:var(--ink2)}
@@ -612,8 +622,8 @@ function prompt(raw){return `你是资深产品经理，帮我把用户原话拆
 - who：谁，具体人群，不超过 10 字
 - scene：在什么场景，不超过 12 字，不要以"在"开头
 - want：想达成什么结果，不超过 20 字，不含功能和方案，不要以"想"开头。用户提的功能只是线索，要追问为了什么
-- metric：用哪个数字衡量这个结果，不超过 12 字
-- target：这个数字的目标值
+- metric：用哪个数字衡量这个结果，不超过 12 字。必须是能反复量的数（次数、天数、比例、金额）或能明确判断的结果；截止时间不是指标，"三个月内"这类期限写进 target
+- target：这个数字的目标值，可带期限，如 "3 个月内降到 7 天"
 - now：这个数字现在是多少
 - howNow：用户现在怎么应付这件事（变通做法），不超过 25 字
 - tollTypes：代价类型数组，只能从 ["时间","金钱","返工","流失","情绪"] 里选
@@ -624,11 +634,12 @@ function prompt(raw){return `你是资深产品经理，帮我把用户原话拆
 - evidence：证明这个原因存在的依据。原话有就引用并加引号；没有就写最可能找到的证据（如 某数据显示…），并放进 inferred
 - evidenceSource："原话"、"数据"、"观察"、"访谈" 之一，没有证据就留空
 - detour：一定要搬开这个阻碍吗？写一条可能绕开它的路，可留空
+- metricOptions：3 个衡量指标候选，数组，每项 {"metric":"","target":"","kind":"","why":""}；kind 是 "有没有"、"多快"、"多少" 之一，三个尽量不同角度；why 不超过 20 字；第一个和上面的 metric 一致
 - inferred：对象，键是推断出来的字段名，值是推断依据和核实方法
 - todo：对象，键是仍然留空的必填字段名，值是下一步
 
 只输出一个 JSON 对象，按这个顺序，不要任何其他文字：
-{"title":"","goalType":"","who":"","scene":"","want":"","metric":"","target":"","now":"","howNow":"","tollTypes":[],"freq":"","loss":"","cause":"","effect":"","evidence":"","evidenceSource":"","detour":"","inferred":{},"todo":{}}
+{"title":"","goalType":"","who":"","scene":"","want":"","metric":"","target":"","now":"","howNow":"","tollTypes":[],"freq":"","loss":"","cause":"","effect":"","evidence":"","evidenceSource":"","detour":"","metricOptions":[],"inferred":{},"todo":{}}
 
 【用户原话】
 ${raw}`}
@@ -637,7 +648,7 @@ async function restore(c){
   if(!sample)return false;
   const prev={...c};const ac=new AbortController();aborts[c.id]=ac;
   if(c.status==='open')c.draft=true;
-  c._busy=true;c._cur=null;for(const k of KEYS)c[k]='';c.tollTypes=[];c.todo={};c.inf={};
+  c._busy=true;c._cur=null;for(const k of KEYS)c[k]='';c.tollTypes=[];c.todo={};c.inf={};c.mopts=[];
   render();
   let ok=false;
   try{
@@ -654,6 +665,7 @@ async function restore(c){
     if(!SRC.includes(c.evidenceSource))c.evidenceSource='';
     c.inf={};if(j.inferred&&typeof j.inferred==='object')for(const k of Object.keys(j.inferred))if(F[k]&&typeof j.inferred[k]==='string'&&!lackF(c,k))c.inf[k]=j.inferred[k].slice(0,80);
     c.todo={};if(j.todo&&typeof j.todo==='object')for(const k of REQ)if(typeof j.todo[k]==='string'&&lackF(c,k))c.todo[k]=j.todo[k].slice(0,60);
+    c.mopts=cleanOpts(j.metricOptions);
     c.scene=c.scene.replace(/^在/,'');c.want=c.want.replace(/^想/,'');c.loss=c.loss.replace(/^每次/,'');c.v=6;
     ok=true;
   }catch(e){
@@ -666,6 +678,37 @@ async function restore(c){
     upsert(c,true);render();
   }
   return ok;
+}
+const MK=['有没有','多快','多少'];
+function cleanOpts(a){return Array.isArray(a)?a.filter(o=>o&&typeof o.metric==='string'&&o.metric.trim()).slice(0,3).map(o=>({metric:o.metric.trim().slice(0,20),target:String(o.target||'').trim().slice(0,24),kind:MK.includes(o.kind)?o.kind:'',why:String(o.why||'').trim().slice(0,40)})):[]}
+function metricPrompt(c){return `你是资深产品经理。根据下面的目标，给出 3 个衡量指标候选，帮用户判断这个目标有没有达成。
+好指标：是一个能反复测量的数（次数、天数、比例、金额），或一个能明确判断"有/没有"的结果；直接反映"想达成的结果"，不是功能有没有上线；截止时间不是指标，"三个月内"这类期限应写进目标值。
+三个候选尽量覆盖不同角度：有没有（结果是否发生）、多快（耗时、天数）、多少（次数、比例、金额）。最合适的放第一个。
+每个候选：metric 指标名，不超过 12 字；target 目标值，具体数字，可带期限，不超过 14 字；kind 是 "有没有"、"多快"、"多少" 之一；why 为什么合适，不超过 20 字。
+只输出一个 JSON 对象，不要其他文字：{"options":[{"metric":"","target":"","kind":"","why":""}]}
+
+目标：${GT[c.goalType]||''} ${c.who||''}${c.scene?' 在 '+c.scene:''}，想 ${c.want||''}
+${c.metric?'用户现在写的指标（可能不合适）：'+c.metric+(c.target?'，目标 '+c.target:'')+'\n':''}${c.howNow?'现在的做法：'+c.howNow+'\n':''}${c.raw?'用户原话：'+c.raw:''}`}
+async function suggestMetric(c){
+  if(!sample||c._mbusy)return;
+  if(lack(c.want)&&lack(c.raw)){toast('先写目标：谁，想达成什么');focusField('want');return}
+  c._mbusy=true;render();
+  try{
+    const r=await sample(metricPrompt(c),{modelTier:'default',onText:()=>{}});
+    const t=r.text||'';const j=JSON.parse(t.slice(t.indexOf('{'),t.lastIndexOf('}')+1));
+    const o=cleanOpts(j.options);if(!o.length)throw 0;
+    c.mopts=o;
+    if(lack(c.metric)){c.metric=o[0].metric;c.target=o[0].target;c.inf=c.inf||{};c.inf.metric=o[0].why||'AI 根据目标推荐';if(o[0].target)c.inf.target='AI 根据目标推荐，和业务方确认做到多少算满意'}
+  }catch(e){toast(e&&e.code==='rate_limited'?'AI 有点忙，稍后再试':'这次没推荐出来，稍后再试')}
+  finally{delete c._mbusy;upsert(c,true);touched(c);render()}
+}
+function moptHTML(c){
+  if(c._busy)return '';
+  if(c._mbusy)return `<div class="mopt"><span class="spin"></span><span class="mtip">正在根据目标想几个衡量指标…</span></div>`;
+  const o=c.mopts||[];
+  if(o.length)return `<div class="mopt"><span class="mtip">可选指标</span>${o.map((x,i)=>`<button type="button" class="mo" data-mo="${i}" aria-pressed="${c.metric===x.metric}" title="${esc(x.why)}">${x.kind?`<i>${x.kind}</i>`:''}<b>${esc(x.metric)}</b>${x.target?`<span>${esc(x.target)}</span>`:''}</button>`).join('')}${sample?`<button type="button" class="mlink" data-act="msug">${ic('i-spark')}换一批</button>`:''}</div>`;
+  if(!sample)return '';
+  return `<div class="mopt"><button type="button" class="mbtn" data-act="msug">${ic('i-spark')}帮我定指标</button><span class="mtip">不知道用什么衡量？AI 按目标给你 3 个可选</span></div>`;
 }
 function liveFill(c){
   if(sel!==c.id)return;
@@ -763,7 +806,7 @@ function stageHTML(c){
   <div class="stage" data-stage="目标"><div class="sh">目标<small>要去哪</small></div>
     ${propRow(c,'goalType','类型','i-card',`<div class="gt"><div class="seg" role="group" aria-label="目标类型">${Object.entries(GT).map(([k,v])=>`<button type="button" data-gt="${k}" aria-pressed="${c.goalType===k}"${b?' disabled':''}>${v}</button>`).join('')}</div></div>`)}
     ${propRow(c,'who,want','目标','i-goal',`<div class="sent">${fill(c,'who')} 在 ${fill(c,'scene')}，想 ${fill(c,'want')}</div>`,'只写想要的结果，不写功能')}
-    ${propRow(c,'metric,target','衡量','i-ok',`<div class="sent">用 ${fill(c,'metric')} 衡量，目标是 ${fill(c,'target')}</div>`)}
+    ${propRow(c,'metric,target','衡量','i-ok',`<div class="sent">用 ${fill(c,'metric')} 衡量，目标是 ${fill(c,'target')}</div>${moptHTML(c)}`,'指标是能反复量的数，如次数、天数、比例；"三个月内"是期限，写进目标值')}
   </div>
   <div class="stage" data-stage="现状"><div class="sh">现状<small>现在在哪</small></div>
     ${propRow(c,'now','现状','i-rank',`<div class="sent">${tok(c,'metric')} 现在是 ${fill(c,'now')}</div>`)}
@@ -885,6 +928,7 @@ function act(a,c){
   else if(a==='torank'){delete c.draft;upsert(c,true);sel=nx;det.dataset.id='';render();toast('已提交到「排序」，可以去打分了',()=>{c.draft=true;upsert(c,true);sel=c.id;det.dataset.id='';render()})}
   else if(a==='stop')aborts[c.id]&&aborts[c.id].abort();
   else if(a==='redo')openAI(c);
+  else if(a==='msug')suggestMetric(c);
   else if(a==='drop'){c.status='dropped';c.closedAt=today();upsert(c,true);sel=nx;render();toast('已放弃，可在「已结束」里恢复',()=>{upsert(prev,true);render()})}
   else if(a==='launch'){c.status='launched';c.launchedAt=today();upsert(c,true);sel=nx;render();toast('已移到「回看」，满两周提醒你对照验证标准',()=>{upsert(prev,true);render()})}
   else if(a==='solved'){c.status='done';c.closedAt=today();upsert(c,true);if(sel===c.id)sel=nx;render();toast('已记为解决',()=>{upsert(prev,true);render()})}
@@ -966,6 +1010,7 @@ det.addEventListener('click',e=>{
   if(c._busy){const a=e.target.closest('[data-act]');if(a)act(a.dataset.act,c);return}
   const cf=e.target.closest('[data-confirm]');if(cf){const f=cf.dataset.confirm;if(f==='*')c.inf={};else if(c.inf)delete c.inf[f];upsert(c,true);touched(c);refreshDetailMeta(c);const ri=body.querySelector(`.rk[data-id="${CSS.escape(c.id)}"]`);if(ri)render();return}
   const g=e.target.closest('[data-gt]');if(g){if(c.inf)delete c.inf.goalType;c.goalType=c.goalType===g.dataset.gt?'':g.dataset.gt;upsert(c);for(const b of det.querySelectorAll('[data-gt]'))b.setAttribute('aria-pressed',c.goalType===b.dataset.gt);touched(c);refreshDetailMeta(c);return}
+  const mo=e.target.closest('[data-mo]');if(mo){const x=(c.mopts||[])[+mo.dataset.mo];if(x){c.metric=x.metric;c.target=x.target;if(c.inf){delete c.inf.metric;delete c.inf.target}upsert(c,true);touched(c);render()}return}
   const ch=e.target.closest('[data-chip]');if(ch){const f=ch.dataset.chip,v=ch.dataset.v;if(c.inf)delete c.inf[f];if(f==='tollTypes'){const a=new Set(c.tollTypes||[]);a.has(v)?a.delete(v):a.add(v);c.tollTypes=TOLL.filter(x=>a.has(x))}else c[f]=c[f]===v?'':v;upsert(c);for(const b of det.querySelectorAll(`[data-chip="${f}"]`))b.setAttribute('aria-pressed',chipOn(c,f,b.dataset.v));touched(c);refreshDetailMeta(c);return}
   const a=e.target.closest('[data-act]');if(a)act(a.dataset.act,c);
 });
