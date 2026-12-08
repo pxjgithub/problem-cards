@@ -528,7 +528,8 @@ const F={
  scene:{n:'场景',ph:'什么场景，如 出差回来报销',opt:1},
  want:{n:'想达成',ph:'想达成的结果，如 一周内拿到报销款',ask:'追问"为了什么"，直到答案不再是某个功能'},
  metric:{n:'衡量指标',ph:'用什么衡量，如 报销到账天数',ask:'想一想：看哪个数字能知道目标达成了'},
- now:{n:'现状',ph:'现在，如 18 天',ask:'查后台数据，或问提需求的人现在大概多少'},
+ situation:{n:'现在的情况',ph:'谁在什么情况下，现在是怎么做的，结果怎样，付出了什么',ask:'问用户：现在是怎么做的、结果怎样、付出了什么，只写事实不写原因'},
+ now:{n:'指标现值',ph:'现在，如 18 天',ask:'查后台数据，或问提需求的人现在大概多少'},
  target:{n:'目标值',ph:'目标，如 7 天',ask:'和业务方确认：做到多少算满意'},
  howNow:{n:'现在的做法',ph:'现在怎么应付，如 自己反复找票重填',opt:1},
  tollTypes:{n:'代价类型',ask:'点选一下：这个差距让人损失了什么'},
@@ -541,8 +542,8 @@ const F={
  period:{n:'观察期',ph:'一个月',opt:1}
 };
 const TOLL=['时间','金钱','返工','流失','情绪'],SRC=['原话','数据','观察','访谈'];
-const REQ=['goalType','who','want','metric','now','target','tollTypes','loss','cause','evidence'];
-const STAGES=[['目标','要去哪',['goalType','who','want','metric','target']],['现状','现在在哪',['now']],['差距','痛点：差多少，代价多大',['now','target','tollTypes','loss']],['问题','阻碍：为什么到不了',['cause','evidence']],['验证','怎样算解决',['metric','now','target']]];
+const REQ=['goalType','who','want','metric','situation','target','tollTypes','loss','cause','evidence'];
+const STAGES=[['目标','要去哪',['goalType','who','want','metric','target']],['现状','现在在哪',['situation']],['差距','痛点：差多少，代价多大',['now','target','tollTypes','loss']],['问题','阻碍：为什么到不了',['cause','evidence']],['验证','怎样算解决',['metric','now','target']]];
 const GT={user:'用户目标',biz:'业务目标'};
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -553,13 +554,13 @@ const daysSince=s=>{if(!s)return 0;const [y,m,d]=s.split('-').map(Number);return
 const fmt=ms=>{if(!ms||ms<1e6)return '';const d=new Date(ms),n=new Date();if(d.toDateString()===n.toDateString())return pad(d.getHours())+':'+pad(d.getMinutes());return (d.getMonth()+1)+'月'+d.getDate()+'日'};
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
 const lack=v=>!String(v||'').trim()||/^待补/.test(String(v).trim());
-const lackF=(c,f)=>f==='tollTypes'?!(c.tollTypes&&c.tollTypes.length):lack(c[f]);
+const lackF=(c,f)=>f==='situation'&&c.situation===undefined?false:f==='tollTypes'?!(c.tollTypes&&c.tollTypes.length):lack(c[f]);
 const missing=c=>REQ.filter(f=>lackF(c,f));
 const goalText=c=>[c.who,c.scene&&('在'+c.scene),c.want&&('想'+c.want)].filter(Boolean).join('，');
 const gapText=c=>c.metric||c.now||c.target?`${c.metric||'指标'}：现在 ${c.now||'?'}，目标 ${c.target||'?'}`:'';
 const tollText=c=>[(c.tollTypes||[]).join('、'),[c.freq,c.loss&&('每次'+c.loss)].filter(Boolean).join('，')].filter(Boolean).join('：');
 const numU=v=>{const m=String(v||'').match(/(-?\d+(?:\.\d+)?)\s*(%|[^\d\s，,。、；;以内上下左右约]{0,4})/);return m?{n:parseFloat(m[1]),u:m[2]}:null};
-const gapCalc=c=>{if(lack(c.now)||lack(c.target))return '';const a=numU(c.now),b=numU(c.target);if(a&&b&&(a.u===b.u||!a.u||!b.u)){const d=Math.abs(a.n-b.n);const u=a.u||b.u;if(u==='%')return `差 ${+d.toFixed(2)} 个百分点`;return `差 ${+d.toFixed(2)}${u?' '+u:''}`+(a.n?`（约 ${Math.round(d/Math.abs(a.n)*100)}%）`:'')}return `从 ${c.now} 到 ${c.target}`};
+const gapCalc=c=>{if(lack(c.now)||lack(c.target))return '';const a=numU(c.now),b=numU(String(c.target).replace(/^\s*\d+\s*个?\s*(月|周|天|年|日|星期)内\s*[，,]?\s*(降到|提升到|提高到|达到|到|变为|做到)?\s*/,''));if(a&&b&&(a.u===b.u||!a.u||!b.u)){const d=Math.abs(a.n-b.n);const u=a.u||b.u;if(u==='%')return `差 ${+d.toFixed(2)} 个百分点`;return `差 ${+d.toFixed(2)}${u?' '+u:''}`+(a.n?`（约 ${Math.round(d/Math.abs(a.n)*100)}%）`:'')}return `从 ${c.now} 到 ${c.target}`};
 const verifyText=c=>`上线后${c.period||'一个月'}内，${c.metric||'指标'}从 ${c.now||'?'} 变为 ${c.target||'?'}`;
 const complete=c=>!missing(c).length;
 const scored=c=>!!(c.pain&&c.people&&c.biz&&c.cost);
@@ -573,9 +574,9 @@ const todoFor=(c,f)=>(c.todo&&c.todo[f])||F[f].ask;
 const fallbackTitle=raw=>{const s=String(raw||'').replace(/\s+/g,' ').trim();return s?s.slice(0,18)+(s.length>18?'…':''):'未命名问题'};
 
 const SEED=[
- {id:'ex-invoice',v:6,example:true,status:'open',created:Date.now()-864e5*3,title:'填报时不校验抬头和税号',raw:'报销能不能加个 OCR，自动识别发票？',goalType:'user',who:'出差员工',scene:'出差回来报销',want:'一周内拿到报销款',metric:'报销到账天数',now:'平均 18 天',target:'7 天',howNow:'被退回后自己重新找票、改抬头再提交',tollTypes:['时间','金钱','返工'],freq:'每单',loss:'平均退回 1.6 次，垫付资金被占用两周以上',cause:'填报时系统不校验发票抬头和税号',effect:'填错要等财务审核才发现，被退回重填',evidence:'近 3 个月退单记录：72% 原因是"发票抬头/税号错误"，录入慢只占 9%',evidenceSource:'数据',detour:'差旅统一走公司协议酒店/机票，发票由供应商直接开对',period:'一个月',todo:{},pain:3,people:3,biz:2,cost:3},
- {id:'ex-ocr',v:6,example:true,status:'open',created:Date.now()-864e5*3+1,title:'发票信息只能手动录入',raw:'报销能不能加个 OCR，自动识别发票？',goalType:'user',who:'出差员工',scene:'提交报销',want:'少花时间录入发票',metric:'单张发票录入时间',now:'约 2 分钟',target:'0.5 分钟',howNow:'对着发票逐项手打',tollTypes:['时间','情绪'],freq:'每张发票',loss:'多花约 1.5 分钟，有抱怨但没有因此退单',cause:'发票信息只能逐项手打，没有自动识别',effect:'',evidence:'近 3 个月退单记录里，"录入慢"只占 9%',evidenceSource:'数据',detour:'',period:'一个月',todo:{},pain:1,people:3,biz:1,cost:1},
- {id:'ex-weekly',v:6,example:true,status:'open',created:Date.now()-864e5,title:'周报只能截图手动发',raw:'能不能在报表页加个按钮，一键把周报发到老板邮箱？每周五都要手动截图发，好麻烦。',goalType:'user',who:'运营',scene:'每周五交周报',want:'少花时间把周报交到老板手上',metric:'每周整理周报的时间',now:'约 30 分钟',target:'5 分钟',howNow:'在报表页逐张截图，再拼到邮件里发给老板',tollTypes:['时间','情绪'],freq:'每周五',loss:'"每周五都要手动截图发，好麻烦"',cause:'报表页没有导出或订阅，只能截图后手动发送',effect:'',evidence:'"每周五都要手动截图发，好麻烦"',evidenceSource:'原话',detour:'老板直接订阅报表页，是否就不用发了？',period:'一个月',todo:{},inf:{now:'按逐张截图、再拼进邮件估算；问运营实际每次要多久',target:'导出或订阅后通常只需检查一遍；和运营确认多少算满意',metric:'原话只说麻烦，没给指标；用整理时间衡量最直接'},pain:0,people:0,biz:0,cost:0}
+ {id:'ex-invoice',v:6,example:true,status:'open',created:Date.now()-864e5*3,title:'填报时不校验抬头和税号',raw:'报销能不能加个 OCR，自动识别发票？',goalType:'user',who:'出差员工',scene:'出差回来报销',want:'一周内拿到报销款',metric:'报销到账天数',now:'平均 18 天',target:'7 天',situation:'出差员工回来后对着二十多张发票逐张录入提交，常因抬头、税号不对被财务退回重开，平均 18 天才到账，期间一直垫着钱',howNow:'被退回后自己重新找票、改抬头再提交',tollTypes:['时间','金钱','返工'],freq:'每单',loss:'平均退回 1.6 次，垫付资金被占用两周以上',cause:'填报时系统不校验发票抬头和税号',effect:'填错要等财务审核才发现，被退回重填',evidence:'近 3 个月退单记录：72% 原因是"发票抬头/税号错误"，录入慢只占 9%',evidenceSource:'数据',detour:'差旅统一走公司协议酒店/机票，发票由供应商直接开对',period:'一个月',todo:{},pain:3,people:3,biz:2,cost:3},
+ {id:'ex-ocr',v:6,example:true,status:'open',created:Date.now()-864e5*3+1,title:'发票信息只能手动录入',raw:'报销能不能加个 OCR，自动识别发票？',goalType:'user',who:'出差员工',scene:'提交报销',want:'少花时间录入发票',metric:'单张发票录入时间',now:'约 2 分钟',target:'0.5 分钟',situation:'提交报销时对着纸质发票逐项手打金额、税号，每张约 2 分钟，票多时要录十几分钟，有抱怨但很少因此出错',howNow:'对着发票逐项手打',tollTypes:['时间','情绪'],freq:'每张发票',loss:'多花约 1.5 分钟，有抱怨但没有因此退单',cause:'发票信息只能逐项手打，没有自动识别',effect:'',evidence:'近 3 个月退单记录里，"录入慢"只占 9%',evidenceSource:'数据',detour:'',period:'一个月',todo:{},pain:1,people:3,biz:1,cost:1},
+ {id:'ex-weekly',v:6,example:true,status:'open',created:Date.now()-864e5,title:'周报只能截图手动发',raw:'能不能在报表页加个按钮，一键把周报发到老板邮箱？每周五都要手动截图发，好麻烦。',goalType:'user',who:'运营',scene:'每周五交周报',want:'少花时间把周报交到老板手上',metric:'每周整理周报的时间',now:'约 30 分钟',target:'5 分钟',situation:'运营每周五在报表页逐张截图，再拼进邮件发给老板，每次约半小时，图多了容易漏页，被追问还得重截',howNow:'在报表页逐张截图，再拼到邮件里发给老板',tollTypes:['时间','情绪'],freq:'每周五',loss:'"每周五都要手动截图发，好麻烦"',cause:'报表页没有导出或订阅，只能截图后手动发送',effect:'',evidence:'"每周五都要手动截图发，好麻烦"',evidenceSource:'原话',detour:'老板直接订阅报表页，是否就不用发了？',period:'一个月',todo:{},inf:{now:'按逐张截图、再拼进邮件估算；问运营实际每次要多久',target:'导出或订阅后通常只需检查一遍；和运营确认多少算满意',metric:'原话只说麻烦，没给指标；用整理时间衡量最直接'},pain:0,people:0,biz:0,cost:0}
 ];
 const SEEDMAP=Object.fromEntries(SEED.map(c=>[c.id,c]));
 function migrate(c){
@@ -611,7 +612,7 @@ function removeCard(id){
 }
 
 /* AI */
-const KEYS=['title','goalType','who','scene','want','metric','target','now','howNow','freq','loss','cause','effect','evidence','evidenceSource','detour'];
+const KEYS=['title','goalType','who','scene','want','metric','target','situation','now','howNow','freq','loss','cause','effect','evidence','evidenceSource','detour'];
 function prompt(raw){return `你是资深产品经理，帮我把用户原话拆成一张问题卡。
 结构：目标（要去哪）→ 现状（现在在哪）→ 差距/痛点（差多少、付出了什么代价）→ 问题/阻碍（为什么到不了）。
 规则：原话里有的直接提取；原话没有或不全的，要基于片段信息、场景常识和行业经验分析推断，把字段补全，不要留空。推断要保守、具体，数字用"约"表述。每个推断出来的字段，都在 inferred 里写一句：推断依据 + 怎么核实（去问谁、查什么数据），不超过 40 字。原话里直接有的字段不要放进 inferred。实在无法推断才留空，并在 todo 里写下一步。
@@ -624,7 +625,8 @@ function prompt(raw){return `你是资深产品经理，帮我把用户原话拆
 - want：想达成什么结果，不超过 20 字，不含功能和方案，不要以"想"开头。用户提的功能只是线索，要追问为了什么
 - metric：用哪个数字衡量这个结果，不超过 12 字。必须是能反复量的数（次数、天数、比例、金额）或能明确判断的结果；截止时间不是指标，"三个月内"这类期限写进 target
 - target：这个数字的目标值，可带期限，如 "3 个月内降到 7 天"
-- now：这个数字现在是多少
+- situation：现在的情况，按「谁在什么情况下，现在是怎么做的（步骤、频率、工具），结果怎样（能量化就给数字，不能就写具体表现），付出了什么」写成一两句，不超过 80 字；只写事实，不写原因（原因放 cause），只写和目标相关的
+- now：metric 这个数字现在是多少，作为现状的补充
 - howNow：用户现在怎么应付这件事（变通做法），不超过 25 字
 - tollTypes：代价类型数组，只能从 ["时间","金钱","返工","流失","情绪"] 里选
 - freq：多久发生一次，如 每周五、每单
@@ -639,7 +641,7 @@ function prompt(raw){return `你是资深产品经理，帮我把用户原话拆
 - todo：对象，键是仍然留空的必填字段名，值是下一步
 
 只输出一个 JSON 对象，按这个顺序，不要任何其他文字：
-{"title":"","goalType":"","who":"","scene":"","want":"","metric":"","target":"","now":"","howNow":"","tollTypes":[],"freq":"","loss":"","cause":"","effect":"","evidence":"","evidenceSource":"","detour":"","metricOptions":[],"inferred":{},"todo":{}}
+{"title":"","goalType":"","who":"","scene":"","want":"","metric":"","target":"","situation":"","now":"","howNow":"","tollTypes":[],"freq":"","loss":"","cause":"","effect":"","evidence":"","evidenceSource":"","detour":"","metricOptions":[],"inferred":{},"todo":{}}
 
 【用户原话】
 ${raw}`}
@@ -692,13 +694,15 @@ ${c.metric?'用户现在写的指标（可能不合适）：'+c.metric+(c.target
 async function suggestMetric(c){
   if(!sample||c._mbusy)return;
   if(lack(c.want)&&lack(c.raw)){toast('先写目标：谁，想达成什么');focusField('want');return}
-  c._mbusy=true;render();
+  c._mbusy=true;render();let ok=false;
   try{
-    const r=await sample(metricPrompt(c),{modelTier:'default',onText:()=>{}});
-    const t=r.text||'';const j=JSON.parse(t.slice(t.indexOf('{'),t.lastIndexOf('}')+1));
+    let acc='';const r=await sample(metricPrompt(c),{modelTier:'default',onText:({text})=>{if(text)acc=text}});
+    const t=(typeof r==='string'?r:r&&r.text)||acc||'';const j=JSON.parse(t.slice(t.indexOf('{'),t.lastIndexOf('}')+1));
     const o=cleanOpts(j.options);if(!o.length)throw 0;
     c.mopts=o;
-    if(lack(c.metric)){c.metric=o[0].metric;c.target=o[0].target;c.inf=c.inf||{};c.inf.metric=o[0].why||'AI 根据目标推荐';if(o[0].target)c.inf.target='AI 根据目标推荐，和业务方确认做到多少算满意'}
+    const pm=c.metric,pt=c.target,pi={...(c.inf||{})};
+    c.metric=o[0].metric;if(o[0].target)c.target=o[0].target;c.inf=c.inf||{};c.inf.metric=o[0].why||'AI 根据目标推荐';if(o[0].target)c.inf.target='AI 根据目标推荐，和业务方确认做到多少算满意';
+    ok=true;if(!lack(pm)&&pm!==c.metric)setTimeout(()=>toast('已换成「'+c.metric+'」，下面还有 2 个可选',()=>{c.metric=pm;c.target=pt;c.inf=pi;upsert(c,true);render()}),0)
   }catch(e){toast(e&&e.code==='rate_limited'?'AI 有点忙，稍后再试':'这次没推荐出来，稍后再试')}
   finally{delete c._mbusy;upsert(c,true);touched(c);render()}
 }
@@ -809,8 +813,9 @@ function stageHTML(c){
     ${propRow(c,'metric,target','衡量','i-ok',`<div class="sent">用 ${fill(c,'metric')} 衡量，目标是 ${fill(c,'target')}</div>${moptHTML(c)}`,'指标是能反复量的数，如次数、天数、比例；"三个月内"是期限，写进目标值')}
   </div>
   <div class="stage" data-stage="现状"><div class="sh">现状<small>现在在哪</small></div>
-    ${propRow(c,'now','现状','i-rank',`<div class="sent">${tok(c,'metric')} 现在是 ${fill(c,'now')}</div>`)}
+    ${propRow(c,'situation','现在的情况','i-rank',`<textarea id="d-situation" data-f="situation" rows="2" placeholder="${esc(F.situation.ph)}"${c._busy?' readonly':''}>${esc(c.situation||'')}</textarea>`,'过程 + 结果 + 代价，只写事实；为什么会这样放到下面的「问题」里')}
     ${propRow(c,'','现在的做法','i-route',`<div class="sent">${fill(c,'howNow')}</div>`,'用户现在怎么应付，变通做法往往就是代价')}
+    ${propRow(c,'','用数字看','i-goal',`<div class="sent">${tok(c,'metric')} 现在是 ${fill(c,'now')}</div>`,'选填，结果的补充：填了数字，差距能自动算出来')}
   </div>
   <div class="stage" data-stage="差距"><div class="sh">差距<small>痛点：差多少，代价多大</small></div>
     ${propRow(c,'','差多少','i-goal',`<div class="sent"><span class="calc${gapCalc(c)?'':' miss'}" data-calc>${esc(gapCalc(c)||'填好目标值和现状后自动算出')}</span></div>`,'由目标值和现状自动算出')}
@@ -940,7 +945,7 @@ function score(c,d,v){c[d]=c[d]===v?0:v;upsert(c);render()}
 const focusNew=()=>openNew();
 /* new problem = blank draft in 待还原; AI 还原 = modal that fills the selected card */
 let nm=null;
-const NEWBLANK=()=>({id:uid(),status:'open',draft:true,created:Date.now(),title:'',raw:'',v:6,inf:{},howNow:'',goalType:'',who:'',scene:'',want:'',metric:'',now:'',target:'',tollTypes:[],freq:'',loss:'',cause:'',effect:'',evidence:'',evidenceSource:'',detour:'',period:'',todo:{},pain:0,people:0,biz:0,cost:0});
+const NEWBLANK=()=>({id:uid(),status:'open',draft:true,created:Date.now(),title:'',raw:'',v:6,inf:{},howNow:'',goalType:'',who:'',scene:'',want:'',metric:'',situation:'',now:'',target:'',tollTypes:[],freq:'',loss:'',cause:'',effect:'',evidence:'',evidenceSource:'',detour:'',period:'',todo:{},pain:0,people:0,biz:0,cost:0});
 const isBlank=c=>c.status==='open'&&!c.raw.trim()&&!c.goalType&&!(c.tollTypes||[]).length&&!KEYS.some(k=>k!=='goalType'&&String(c[k]||'').trim());
 const EXAMPLES=[
 '报销太麻烦了。上次出差回来贴了二十多张发票，财务退回来两次，说抬头和税号不对，又得一张张找供应商重开，前后折腾了快三周才拿到钱。',
