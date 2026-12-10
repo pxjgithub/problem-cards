@@ -370,6 +370,20 @@ body.resizing{cursor:col-resize;user-select:none}
 .mbtn,.mlink{display:inline-flex;align-items:center;gap:5px;height:28px;padding:0 10px;border-radius:7px;font-size:13px;color:var(--acc);background:var(--acc-bg);font-weight:500}
 .mbtn:hover{filter:brightness(.97)}.mlink{background:transparent;padding:0 6px}.mlink:hover{background:var(--hover)}
 .mbtn svg,.mlink svg{width:14px;height:14px}
+.ob{position:relative}
+.ob+.ob{margin-top:14px;padding-top:14px;border-top:1px dashed var(--line2)}
+.obh{display:flex;align-items:center;gap:8px;margin:2px 0 6px;font-size:13px}
+.obh b{font-weight:600;color:var(--ink)}.obh .sp{flex:1}
+.ob.main .obh b{color:var(--acc)}
+.olink{font-size:12px;color:var(--ink3);padding:2px 6px;border-radius:5px;display:inline-flex;align-items:center}
+.olink:hover{color:var(--acc);background:var(--hover)}.olink.d:hover{color:var(--danger,#d4483b)}
+.olink svg{width:14px;height:14px}
+.ocost{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--ink3)}
+.ocost em{font-style:normal;min-width:3em}
+.owhy{display:flex;align-items:center;gap:6px;margin:-2px 0 6px;font-size:12px;color:var(--ink3)}.owhy svg{width:13px;height:13px;color:var(--acc)}
+.oadd{display:inline-flex;align-items:center;gap:6px;margin:12px 0 4px;height:32px;padding:0 12px;border-radius:8px;border:1px dashed var(--line2);font-size:13px;color:var(--ink2)}
+.oadd:hover{border-color:var(--acc);color:var(--acc);background:var(--acc-bg)}
+.oadd svg{width:15px;height:15px}
 .todo{border:1px solid color-mix(in srgb,var(--warn) 30%,var(--line));background:var(--warn-bg);border-radius:10px;padding:10px 12px;margin-bottom:20px}
 .todo h4{margin:0 0 6px;font-size:12px;font-weight:600;color:var(--warn);display:flex;align-items:center;gap:6px}
 .todo button{display:grid;grid-template-columns:5.5em minmax(0,1fr);gap:8px;width:100%;text-align:left;padding:5px 6px;border-radius:6px;font-size:13px;color:var(--ink2)}
@@ -560,6 +574,14 @@ const today=()=>{const d=new Date();return d.getFullYear()+'-'+pad(d.getMonth()+
 const daysSince=s=>{if(!s)return 0;const [y,m,d]=s.split('-').map(Number);return Math.max(0,Math.round((new Date().setHours(0,0,0,0)-new Date(y,m-1,d))/864e5))};
 const fmt=ms=>{if(!ms||ms<1e6)return '';const d=new Date(ms),n=new Date();if(d.toDateString()===n.toDateString())return pad(d.getHours())+':'+pad(d.getMinutes());return (d.getMonth()+1)+'月'+d.getDate()+'日'};
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
+const OBF=['cause','evidence','evidenceSource','detour'];
+function obsOf(c){
+  if(!Array.isArray(c.obs)||!c.obs.length)c.obs=[{id:uid(),cause:c.cause||'',evidence:c.evidence||'',evidenceSource:c.evidenceSource||'',detour:c.detour||'',cost:c.cost||0,main:true}];
+  if(!c.obs.some(o=>o.main))c.obs[0].main=true;
+  return c.obs}
+const mainOb=c=>obsOf(c).find(o=>o.main);
+function syncMain(c){const m=mainOb(c);for(const f of OBF)c[f]=m[f]||'';c.cost=m.cost||0}
+function pushMain(c){const m=mainOb(c);for(const f of OBF)m[f]=c[f]||'';m.cost=c.cost||0}
 const lack=v=>!String(v||'').trim()||/^待补/.test(String(v).trim());
 const lackF=(c,f)=>(f==='result'||f==='howNow')&&c.result===undefined?false:f==='tollTypes'?!(c.tollTypes&&c.tollTypes.length):lack(c[f]);
 const missing=c=>REQ.filter(f=>lackF(c,f));
@@ -640,15 +662,17 @@ function prompt(raw){return `你是资深产品经理，帮我把用户原话拆
 - result：现在的结果，必须直接回答 want：对照"想达成的结果"，现在实际做到什么程度。能量化就给数字（如 平均 18 天才到账），不能就写具体表现；只写事实不写原因，不超过 30 字。want 和 result 放在一起要能直接看出差距
 - tollTypes：代价类型数组，只能从 ["时间","金钱","返工","流失","情绪"] 里选
 - loss：代价，一句话写清付出了什么、多久一次、每次损失多少，尽量引用原话，不超过 40 字
-- cause：阻碍，挡住 want 的本质原因，不是表面现象。做法：从用户的表面诉求或抱怨出发，连续追问「为了什么」「为什么现在做不到」，直到找到背后的根本约束。例：用户说要一匹更快的马，表面是马不够快，本质是从 A 点到 B 点太慢，阻碍要写到这一层。写成具体、可落实的一句话，不写方案，不超过 40 字；表面现象可以写进 evidence
+- cause：主要阻碍，挡住 want 的本质原因，不是表面现象。做法：从用户的表面诉求或抱怨出发，连续追问「为了什么」「为什么现在做不到」，直到找到背后的根本约束。例：用户说要一匹更快的马，表面是马不够快，本质是从 A 点到 B 点太慢，阻碍要写到这一层。写成具体、可落实的一句话，不写方案，不超过 40 字；表面现象可以写进 evidence
 - evidence：证明这个原因存在的依据。原话有就引用并加引号；没有就写最可能找到的证据（如 某数据显示…），并放进 inferred
 - evidenceSource："原话"、"数据"、"观察"、"访谈" 之一，没有证据就留空
 - detour：一定要搬开这个阻碍吗？写一条可能绕开它的路，可留空
+- mainWhy：为什么它是主要阻碍（去掉它，差距基本能抹平），不超过 30 字
+- others：其他次要阻碍，0 到 2 个，数组，每项 {"cause":"","evidence":"","evidenceSource":"","detour":""}；同样写本质，不要和主要阻碍重复，确实只有一个就给空数组
 - inferred：对象，键是推断出来的字段名，值是推断依据和核实方法
 - todo：对象，键是仍然留空的必填字段名，值是下一步
 
 只输出一个 JSON 对象，按这个顺序，不要任何其他文字：
-{"title":"","goalType":"","who":"","scene":"","want":"","howNow":"","result":"","tollTypes":[],"loss":"","cause":"","evidence":"","evidenceSource":"","detour":"","inferred":{},"todo":{}}
+{"title":"","goalType":"","who":"","scene":"","want":"","howNow":"","result":"","tollTypes":[],"loss":"","cause":"","evidence":"","evidenceSource":"","detour":"","mainWhy":"","others":[],"inferred":{},"todo":{}}
 
 【用户原话】
 ${raw}`}
@@ -657,7 +681,7 @@ async function restore(c){
   if(!sample)return false;
   const prev={...c};const ac=new AbortController();aborts[c.id]=ac;
   if(c.status==='open')c.draft=true;
-  c._busy=true;c._cur=null;for(const k of KEYS)c[k]='';c.tollTypes=[];c.todo={};c.inf={};c.mopts=[];
+  c._busy=true;c._cur=null;for(const k of KEYS)c[k]='';c.tollTypes=[];c.todo={};c.inf={};c.mopts=[];c.obs=null;
   render();
   let ok=false;
   try{
@@ -674,6 +698,8 @@ async function restore(c){
     if(!SRC.includes(c.evidenceSource))c.evidenceSource='';
     c.inf={};if(j.inferred&&typeof j.inferred==='object')for(const k of Object.keys(j.inferred))if(F[k]&&typeof j.inferred[k]==='string'&&!lackF(c,k))c.inf[k]=j.inferred[k].slice(0,80);
     c.todo={};if(j.todo&&typeof j.todo==='object')for(const k of REQ)if(typeof j.todo[k]==='string'&&lackF(c,k))c.todo[k]=j.todo[k].slice(0,60);
+    {const S=x=>typeof x==='string'?x.trim():'';const others=Array.isArray(j.others)?j.others.filter(o=>o&&S(o.cause)).slice(0,2):[];
+     c.obs=[{id:uid(),cause:c.cause,evidence:c.evidence,evidenceSource:c.evidenceSource,detour:c.detour,cost:c.cost||0,main:true,why:S(j.mainWhy).slice(0,60)},...others.map(o=>({id:uid(),cause:S(o.cause),evidence:S(o.evidence),evidenceSource:SRC.includes(o.evidenceSource)?o.evidenceSource:'',detour:S(o.detour),cost:0,main:false}))]}
     c.scene=c.scene.replace(/^在/,'');c.want=c.want.replace(/^想/,'');c.loss=c.loss.replace(/^每次/,'');c.v=6;
     ok=true;
   }catch(e){
@@ -766,7 +792,7 @@ function missTags(c){const miss=missing(c),n=infKeys(c).length;if(!miss.length)r
 function segs(c,cls){return DIMS.map(([d,l,labs])=>`<div class="sc" data-d="${d}"><span>${l}</span><div class="stars${cls?' big':''}" role="group" aria-label="${l}">${[1,2,3].map(k=>`<button type="button" data-score="${d}" data-v="${k}" aria-pressed="${(c[d]||0)>=k}" title="${k} 星：${labs[k-1]}" aria-label="${l} ${k} 星，${labs[k-1]}">★</button>`).join('')}</div><em class="lv">${c[d]?labs[c[d]-1]:'未评'}</em></div>`).join('')}
 function itemRank(c,i){
   const t=total(c);
-  return `<div class="rk" role="button" tabindex="0" data-id="${esc(c.id)}" aria-selected="${sel===c.id}"><span class="n num${t&&i===0?' top':''}">${t?i+1:'–'}</span><div><div class="t">${esc(c.title)}${c.example?' <span class="tag">示例</span>':''}${infKeys(c).length?` <span class="tag">${infKeys(c).length} 项推断</span>`:''}</div><div class="s">${c.goalType?GT[c.goalType]+' · ':''}${esc(goalText(c))}</div><div class="mini num">${t?DIMS.map(([d,l])=>l.slice(0,2)+' '+('★'.repeat(c[d]||0)||'–')).join(' · '):'未评星，点开评'}</div></div><div class="scs">${segs(c)}</div><div class="tot num${t?'':' no'}">${t?`${t}<small> /12</small>`:'未评'}</div></div>`;
+  return `<div class="rk" role="button" tabindex="0" data-id="${esc(c.id)}" aria-selected="${sel===c.id}"><span class="n num${t&&i===0?' top':''}">${t?i+1:'–'}</span><div><div class="t">${esc(c.title)}${c.example?' <span class="tag">示例</span>':''}${(c.obs||[]).length>1?` <span class="tag">${c.obs.length} 个阻碍</span>`:''}${infKeys(c).length?` <span class="tag">${infKeys(c).length} 项推断</span>`:''}</div><div class="s">${c.goalType?GT[c.goalType]+' · ':''}${esc(goalText(c))}</div><div class="mini num">${t?DIMS.map(([d,l])=>l.slice(0,2)+' '+('★'.repeat(c[d]||0)||'–')).join(' · '):'未评星，点开评'}</div></div><div class="scs">${segs(c)}</div><div class="tot num${t?'':' no'}">${t?`${t}<small> /12</small>`:'未评'}</div></div>`;
 }
 function itemRev(c){
   const d=daysSince(c.launchedAt),due=d>=14;
@@ -811,6 +837,25 @@ function tok(c,f){return `<span class="tok${lackF(c,f)?' miss':''}" data-mirror=
 function mirror(c){for(const t of det.querySelectorAll('[data-mirror]')){const f=t.dataset.mirror;t.textContent=c[f]||'待补';t.classList.toggle('miss',lackF(c,f))}const g=det.querySelector('[data-calc]');if(g){const v=gapCalc(c);g.textContent=v||'填好目标值和现状后自动算出';g.classList.toggle('miss',!v)}}
 function propRow(c,key,label,icn,inner,hint){const miss=!c._busy&&key&&missing(c).some(f=>key.split(',').includes(f));const inf=!c._busy&&key&&key.split(',').some(f=>(c.inf||{})[f]&&!lackF(c,f));return `<div class="prop${miss?' miss':''}${inf&&!miss?' inf':''}" data-keys="${key}"><label>${ic(icn)}${label}</label><div>${inner}${hint?`<p class="hintl">${hint}</p>`:''}</div></div>`}
 function chips(c,f,list,dis){return `<div class="chips" role="group" aria-label="${esc(F[f]?F[f].n:'证据来源')}">${list.map(v=>`<button type="button" class="chip" data-chip="${f}" data-v="${v}" aria-pressed="${chipOn(c,f,v)}"${dis?' disabled':''}>${v}</button>`).join('')}</div>`}
+function taO(o,i,f,b){return `<textarea id="d-o${i}-${f}" data-f="${f}" data-o="${i}" rows="3" placeholder="${esc(F[f].ph)}"${b?' readonly':''}>${esc(o[f]||'')}</textarea>`}
+function obsHTML(c){
+  const b=c._busy;
+  const obs=b?[{cause:c.cause,evidence:c.evidence,evidenceSource:c.evidenceSource,detour:c.detour,cost:c.cost,main:true}]:obsOf(c);
+  const many=obs.length>1;
+  return obs.map((o,i)=>{
+    const st=`<span class="ocost">投入<span class="stars" role="group" aria-label="投入">${[1,2,3].map(k=>`<button type="button" data-ocost="${i}" data-v="${k}" aria-pressed="${(o.cost||0)>=k}" title="${k} 星：${DIMS[3][2][k-1]}"${b?' disabled':''}>★</button>`).join('')}</span><em>${o.cost?DIMS[3][2][o.cost-1]:'未评'}</em></span>`;
+    const head=many||!b?`<div class="obh"><b>${many?'阻碍 '+(i+1):'阻碍'}</b>${o.main&&many?'<span class="tag a">主要阻碍</span>':''}${!o.main?`<button type="button" class="olink" data-omain="${i}">设为主要</button>`:''}<span class="sp"></span>${st}${many&&!b?`<button type="button" class="olink d" data-odel="${i}" title="删除这条阻碍">${ic('i-trash')}</button>`:''}</div>`:'';
+    const why=o.main&&o.why?`<p class="owhy">${ic('i-spark')}${esc(o.why)}</p>`:'';
+    if(o.main)return `<div class="ob main">${head}${why}
+    ${propRow(c,'cause','阻碍','i-help',ta(c,'cause'),'多问几次「为什么做不到」，直到找到根上那个；表面现象可以写进证据')}
+    ${propRow(c,'evidence','证据','i-quote',`${chips(c,'evidenceSource',SRC,b)}${ta(c,'evidence')}`)}
+    ${propRow(c,'','绕开的路','i-route',ta(c,'detour'))}</div>`;
+    return `<div class="ob">${head}
+    ${propRow(c,'','阻碍','i-help',taO(o,i,'cause',b))}
+    ${propRow(c,'','证据','i-quote',`<div class="chips" role="group" aria-label="证据来源">${SRC.map(v=>`<button type="button" class="chip" data-ochip="${i}" data-v="${v}" aria-pressed="${o.evidenceSource===v}">${v}</button>`).join('')}</div>${taO(o,i,'evidence',b)}`)}
+    ${propRow(c,'','绕开的路','i-route',taO(o,i,'detour',b))}</div>`;
+  }).join('')+(b?'':`<button type="button" class="oadd" data-act="oadd">${ic('i-plus')}添加阻碍</button>`);
+}
 function stageHTML(c){
   const b=c._busy;
   return `
@@ -827,10 +872,8 @@ function stageHTML(c){
     ${propRow(c,'tollTypes,loss','代价','i-block',`${chips(c,'tollTypes',TOLL,b)}${ta(c,'loss')}`,'代价越具体，痛感越好判断')}
   </div>
   <div class="stage" data-stage="问题"><div class="sh">问题<small>阻碍：为什么到不了</small></div>
-    ${propRow(c,'cause','阻碍','i-help',ta(c,'cause'),'多问几次「为什么做不到」，直到找到根上那个；表面现象可以写进证据')}
-    ${propRow(c,'evidence','证据','i-quote',`${chips(c,'evidenceSource',SRC,b)}${ta(c,'evidence')}`)}
-    ${propRow(c,'','绕开的路','i-route',ta(c,'detour'))}
-    <div class="callout">${ic('i-help')}<p>去掉这个问题，差距能抹平吗？不能，说明还没找到主要的那个。<br>一定要搬开它吗？有没有绕开的路？</p></div>
+    ${obsHTML(c)}
+    <div class="callout">${ic('i-help')}<p>去掉主要阻碍，差距能抹平吗？不能，说明还没找到主要的那个。<br>一定要搬开它吗？有没有绕开的路？</p></div>
   </div>
   <div class="stage" data-stage="验证"><div class="sh">验证<small>怎样算解决</small></div>
     ${propRow(c,'','验证标准','i-ok',`<div class="sent">上线后 ${fill(c,'period')} 内回看：「${esc(c.want||'想达成的结果')}」达成了没有，和原来的「${esc(c.result||'结果')}」比有没有改善</div>`,'根据目标和现状自动生成，只需填观察期')}
@@ -938,6 +981,7 @@ function act(a,c){
   else if(a==='torank'){delete c.draft;upsert(c,true);sel=nx;det.dataset.id='';render();toast('已提交到「排序」，可以去打分了',()=>{c.draft=true;upsert(c,true);sel=c.id;det.dataset.id='';render()})}
   else if(a==='stop')aborts[c.id]&&aborts[c.id].abort();
   else if(a==='redo')openAI(c);
+  else if(a==='oadd'){pushMain(c);obsOf(c).push({id:uid(),cause:'',evidence:'',evidenceSource:'',detour:'',cost:0,main:false});upsert(c,true);render();renderDetail(true);const n=c.obs.length-1;setTimeout(()=>{const t=document.getElementById('d-o'+n+'-cause');if(t){t.scrollIntoView({block:'center',behavior:'smooth'});t.focus({preventScroll:true})}},30)}
   else if(a==='msug')suggestMetric(c);
   else if(a==='drop'){c.status='dropped';c.closedAt=today();upsert(c,true);sel=nx;render();toast('已放弃，可在「已结束」里恢复',()=>{upsert(prev,true);render()})}
   else if(a==='launch'){c.status='launched';c.launchedAt=today();upsert(c,true);sel=nx;render();toast('已移到「回看」，满两周提醒你对照验证标准',()=>{upsert(prev,true);render()})}
@@ -945,7 +989,7 @@ function act(a,c){
   else if(a==='unsolved'){c.status='open';c.draft=true;c.unsolved=today();delete c.launchedAt;upsert(c,true);view='fix';lsSet('pc-view','fix');openDetail(c.id);toast('已退回待还原，重新看看阻碍找对了没有')}
   else if(a==='reopen'){c.status='open';delete c.closedAt;upsert(c,true);if(sel===c.id)sel=nx;render();toast('已恢复',()=>{upsert(prev,true);render()})}
 }
-function score(c,d,v){c[d]=c[d]===v?0:v;upsert(c);render()}
+function score(c,d,v){c[d]=c[d]===v?0:v;if(d==='cost')pushMain(c);upsert(c);render()}
 
 const focusNew=()=>openNew();
 /* new problem = blank draft in 待还原; AI 还原 = modal that fills the selected card */
@@ -1021,14 +1065,20 @@ det.addEventListener('click',e=>{
   const cf=e.target.closest('[data-confirm]');if(cf){const f=cf.dataset.confirm;if(f==='*')c.inf={};else if(c.inf)delete c.inf[f];upsert(c,true);touched(c);refreshDetailMeta(c);const ri=body.querySelector(`.rk[data-id="${CSS.escape(c.id)}"]`);if(ri)render();return}
   const g=e.target.closest('[data-gt]');if(g){if(c.inf)delete c.inf.goalType;c.goalType=c.goalType===g.dataset.gt?'':g.dataset.gt;upsert(c);for(const b of det.querySelectorAll('[data-gt]'))b.setAttribute('aria-pressed',c.goalType===b.dataset.gt);touched(c);refreshDetailMeta(c);return}
   const mo=e.target.closest('[data-mo]');if(mo){const x=(c.mopts||[])[+mo.dataset.mo];if(x){c.metric=x.metric;c.target=x.target;if(c.inf){delete c.inf.metric;delete c.inf.target}upsert(c,true);touched(c);render()}return}
-  const ch=e.target.closest('[data-chip]');if(ch){const f=ch.dataset.chip,v=ch.dataset.v;if(c.inf)delete c.inf[f];if(f==='tollTypes'){const a=new Set(c.tollTypes||[]);a.has(v)?a.delete(v):a.add(v);c.tollTypes=TOLL.filter(x=>a.has(x))}else c[f]=c[f]===v?'':v;upsert(c);for(const b of det.querySelectorAll(`[data-chip="${f}"]`))b.setAttribute('aria-pressed',chipOn(c,f,b.dataset.v));touched(c);refreshDetailMeta(c);return}
+  const oc=e.target.closest('[data-ochip]');if(oc){const o=obsOf(c)[+oc.dataset.ochip];o.evidenceSource=o.evidenceSource===oc.dataset.v?'':oc.dataset.v;upsert(c);for(const x of det.querySelectorAll(`[data-ochip="${oc.dataset.ochip}"]`))x.setAttribute('aria-pressed',o.evidenceSource===x.dataset.v);return}
+  const os=e.target.closest('[data-ocost]');if(os){const o=obsOf(c)[+os.dataset.ocost],v=+os.dataset.v;o.cost=o.cost===v?0:v;if(o.main)c.cost=o.cost;upsert(c,true);render();renderDetail(true);return}
+  const om=e.target.closest('[data-omain]');if(om){pushMain(c);const obs=obsOf(c);obs.forEach((o,k)=>o.main=k===+om.dataset.omain);syncMain(c);c.inf={};upsert(c,true);touched(c);render();renderDetail(true);{const m=missing(c);toast(m.length?'已设为主要阻碍，还差'+m.map(fname).join('、')+'，补齐后回到排序':'已设为主要阻碍，判断里的「投入」跟着它走')};return}
+  const od=e.target.closest('[data-odel]');if(od){pushMain(c);const prev=JSON.parse(JSON.stringify(obsOf(c)));const k=+od.dataset.odel;c.obs.splice(k,1);obsOf(c);syncMain(c);upsert(c,true);touched(c);render();renderDetail(true);toast('已删除这条阻碍',()=>{c.obs=prev;syncMain(c);upsert(c,true);render()});return}
+  const ch=e.target.closest('[data-chip]');if(ch){const f=ch.dataset.chip,v=ch.dataset.v;if(c.inf)delete c.inf[f];if(f==='tollTypes'){const a=new Set(c.tollTypes||[]);a.has(v)?a.delete(v):a.add(v);c.tollTypes=TOLL.filter(x=>a.has(x))}else c[f]=c[f]===v?'':v;if(OBF.includes(f))pushMain(c);upsert(c);for(const b of det.querySelectorAll(`[data-chip="${f}"]`))b.setAttribute('aria-pressed',chipOn(c,f,b.dataset.v));touched(c);refreshDetailMeta(c);return}
   const a=e.target.closest('[data-act]');if(a)act(a.dataset.act,c);
 });
 det.addEventListener('input',e=>{
   const f=e.target.dataset.f;const c=sel&&cards.get(sel);if(!f||!c||c._busy)return;
+  if(e.target.dataset.o!==undefined){const o=obsOf(c)[+e.target.dataset.o];if(o){o[f]=e.target.value;grow(e.target);persist(c);touched(c)}return}
   if(e.target.classList.contains('fill')){let v=e.target.textContent;if(v==='\n'||!v.trim()&&e.target.innerHTML.includes('<br')){e.target.textContent='';v=''}c[f]=v.replace(/\n/g,' ')}
   else{c[f]=e.target.value;grow(e.target)}
   if(c.inf&&c.inf[f])delete c.inf[f];
+  if(OBF.includes(f))pushMain(c);
   persist(c);touched(c);refreshDetailMeta(c);
 });
 det.addEventListener('keydown',e=>{
